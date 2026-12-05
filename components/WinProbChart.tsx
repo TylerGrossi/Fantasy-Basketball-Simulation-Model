@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import type { WinProbPoint } from "@/lib/predictions";
 import { dayLabel, etDate } from "@/lib/dates";
+import { formatWinPct } from "@/lib/winPct";
 
 /**
  * Your win probability across the matchup week (owner, 2026-10-21): the pre-week
@@ -117,7 +118,7 @@ export default function WinProbChart({
         width="100%"
         role="img"
         aria-label={`Win probability over the week: ${all
-          .map((p) => `${(p.win * 100).toFixed(1)}%`)
+          .map((p) => formatWinPct(p.win))
           .join(", ")}`}
       >
         {/* Recessive grid; the 50% line is the reference and is dashed in ink. */}
@@ -168,7 +169,7 @@ export default function WinProbChart({
           strokeWidth={3}
           paintOrder="stroke"
         >
-          {(last.win * 100).toFixed(1)}%
+          {formatWinPct(last.win)}
         </text>
 
         {h && (
@@ -195,7 +196,7 @@ export default function WinProbChart({
             top: `${((y(h.win) / H) * 100).toFixed(2)}%`,
           }}
         >
-          <b className="mono">{(h.win * 100).toFixed(1)}%</b>
+          <b className="mono">{formatWinPct(h.win)}</b>
           <span>
             {h.kind === "now" ? "Now (live)" : h.kind === "forecast" ? "Pre-week forecast" : "Data refresh"} ·{" "}
             {fmtTime(h.t)}

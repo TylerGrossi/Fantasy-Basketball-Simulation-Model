@@ -6,6 +6,8 @@
  * threshold tick. Scales with its container via viewBox.
  */
 
+import { formatWinPct } from "@/lib/winPct";
+
 const CX = 180;
 const CY = 186;
 const R = 132;
@@ -42,6 +44,8 @@ export default function WinProbabilityGauge({ percent }: { percent: number }) {
   const pct = Math.max(0, Math.min(100, percent));
   const frac = pct / 100;
   const tone = pct >= 50 ? "var(--good)" : "var(--bad)";
+  // Never "100.0%" for a forecast; see formatWinPct.
+  const label = formatWinPct(frac);
   const [tx1, ty1] = polar(frac, R - BAND_W / 2);
   const [tx2, ty2] = polar(frac, R + BAND_W / 2);
 
@@ -51,7 +55,7 @@ export default function WinProbabilityGauge({ percent }: { percent: number }) {
         viewBox="0 0 360 212"
         width="100%"
         role="img"
-        aria-label={`Win probability ${pct.toFixed(1)} percent`}
+        aria-label={`Win probability ${label}`}
         style={{ display: "block" }}
       >
         <path d={TRACK} fill="none" stroke="var(--line)" strokeWidth={BAND_W} strokeOpacity={0.5} />
@@ -105,7 +109,7 @@ export default function WinProbabilityGauge({ percent }: { percent: number }) {
             fill: "var(--ink)",
           }}
         >
-          {pct.toFixed(1)}%
+          {label}
         </text>
       </svg>
     </div>
