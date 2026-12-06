@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import type { LeagueData, Matchup } from "@/lib/league";
-import { sideMoments } from "@/lib/league";
-import { useLiveSides } from "@/lib/useLiveSides";
+import type { LeagueData, Matchup, TeamSide } from "@/lib/league";
+import { playerExpectedGames, sideMoments } from "@/lib/league";
+import { useLiveSides, useProjectedSides } from "@/lib/useLiveSides";
 import { startingLayout, useCrowdedDays } from "@/lib/useCrowdedDays";
 import { liveRoster } from "@/lib/liveAdjust";
 import { lineupOrder } from "@/lib/lineupOrder";
@@ -28,6 +28,8 @@ interface Props {
   live?: boolean;
   /** Both rosters' ESPN eligible slots - the Schedule's crowded-day lineups check positions. */
   eligibility?: Record<string, string[]>;
+  /** A future week (lib/futureWeek.ts): the grid drops its crowded-days line. */
+  preview?: boolean;
 }
 
 function useLiveRosters({ league, matchup, isHome, teamId, live = true }: Props) {
@@ -48,10 +50,43 @@ function useLiveRosters({ league, matchup, isHome, teamId, live = true }: Props)
   return { you, opp, youLineup, oppLineup };
 }
 
+/**
+ * xGL per player (owner, 2026-12-06), for the Schedule and Roster tabs: on the win
+ * probability's sides, the same number Matchup Odds' xGames sums - starts still to play x
+ * Will They Play, + bench fill. Will They Play covers the current week only, so on a
+ * future week it is his starts after crowded-day sits.
+ */
+function useXgl({ league, matchup, isHome, teamId, live = true }: Props) {
+  const projected = useProjectedSides(league, matchup, isHome, teamId, live);
+  const xOf = (side: TeamSide) => new Map(side.players.map((p) => [p.name, playerExpectedGames(league, p)]));
+  const youX = useMemo(() => xOf(projected.you), [league, projected.you]); // eslint-disable-line react-hooks/exhaustive-deps
+  const oppX = useMemo(() => xOf(projected.opp), [league, projected.opp]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { youX, oppX, projected };
+}
+
+/**
+ * A side's rows with COUNTED games from the recounted sides (owner, 2026-12-06): the
+ * Roster's "GL (counted)" used the export's by-value rule while the Schedule greys the
+ * Bench recommendation's sits, so the two tabs sat different players on one crowded day.
+ */
+function withCounted(side: TeamSide, recounted: TeamSide): TeamSide {
+  const counted = new Map(recounted.players.map((p) => [p.name, p.gamesLeft]));
+  return {
+    ...side,
+    players: side.players.map((p) => (counted.has(p.name) ? { ...p, gamesLeft: counted.get(p.name)! } : p)),
+  };
+}
+
 export function LiveRosterView(props: Props) {
-  const { you, opp, youLineup, oppLineup } = useLiveRosters(props);
+  const rosters = useLiveRosters(props);
+  const { youLineup, oppLineup } = rosters;
+  const { youX, oppX, projected } = useXgl(props);
+  const you = useMemo(() => withCounted(rosters.you, projected.you), [rosters.you, projected.you]);
+  const opp = useMemo(() => withCounted(rosters.opp, projected.opp), [rosters.opp, projected.opp]);
   return (
     <RosterView
+      youXgl={youX}
+      oppXgl={oppX}
       league={props.league}
       you={you}
       opp={opp}
@@ -77,15 +112,18 @@ export function LiveWeekSchedule(props: Props) {
   const oppCrowded = useCrowdedDays(
     league, sides.opp.players, oppM, youM, sides.live.oppToday, sides.live.gameLeft, eligibility
   );
+  const { youX, oppX } = useXgl(props);
   return (
     <WeekSchedule
       league={league}
       layout={startingLayout(league)}
       eligibility={eligibility}
+      preview={props.preview}
       sides={[
-        { label: props.youName, players: you.players, lineup: youLineup, crowded: youCrowded },
-        { label: props.oppName, players: opp.players, lineup: oppLineup, crowded: oppCrowded },
+        { label: props.youName, players: you.players, lineup: youLineup, crowded: youCrowded, xGames: youX },
+        { label: props.oppName, players: opp.players, lineup: oppLineup, crowded: oppCrowded, xGames: oppX },
       ]}
     />
   );
 }
+

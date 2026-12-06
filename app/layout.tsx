@@ -73,7 +73,20 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // would be serialised into the payload of EVERY page (see trimLeague in loadLeague.ts).
   const { seasonOver } = await loadLeague();
   return (
-    <html lang="en">
+    // suppressHydrationWarning: the winter script below sets data-holiday on <html> before
+    // React hydrates, which would otherwise read as a server/client attribute mismatch.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* Winter look for December (globals.css, "WINTER"): set before first paint so the
+            header never flashes plain. On the client, not the server, because pages are
+            prerendered and a build in late November would otherwise miss December (and a
+            December build would keep snowing into January). ?winter=1 previews it. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `if(new Date().getMonth()===11||/[?&]winter=1\\b/.test(location.search))document.documentElement.setAttribute("data-holiday","winter")`,
+          }}
+        />
+      </head>
       <body>
         {/* Nav reads ?period to keep the week selection across This Week links, and
             `useSearchParams` opts a component out of static prerendering unless it sits

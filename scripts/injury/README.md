@@ -34,7 +34,9 @@ The page, and the projections behind the win probability, Streamers, Bench, the 
 crowded days - for EVERY scored player since 2026-11-21 (it was players with doubt only;
 healthy players then projected every game, and play ~92% of them). See `applyAvailability` /
 `rowMoments` in `lib/league.ts` and `availabilityRows` in `lib/leagueAttach.ts`.
-The Agent reads the full file through its `will_they_play` tool (`lib/agentTools.ts`), so it
+Future regular-season weeks too (`score_ahead`, 2026-12-06): the look-ahead chained on
+from this week, written as `ahead` per player, read by the future-week pages
+(`lib/futureWeek.ts`). The Agent reads the full file through its `will_they_play` tool (`lib/agentTools.ts`), so it
 can answer "will X play Saturday?" or "who on my team is at risk?" from the same numbers.
 
 ## Sources at scoring time, and which wins

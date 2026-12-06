@@ -252,10 +252,14 @@ export default function StreamersView({
       const m = o.get(teamId);
       return { playoff: m?.playoff ?? 0, champ: m?.champ ?? 0 };
     };
-    const base = pick(engine.run({ current: { ...exportSides, [teamId]: youMoments, [oppId]: oppMoments } }));
+    // A FUTURE week's preview (league.period past the sim's current week, lib/futureWeek.ts):
+    // this week stays the export's, and a move starts in the previewed week.
+    const future = league.period > season.inputs.currentWeek;
+    const thisWeek = future ? exportSides : { ...exportSides, [teamId]: youMoments, [oppId]: oppMoments };
+    const base = pick(engine.run({ current: thisWeek }));
     const byMove = new Map<string, Odds>();
     setOdds({ base, byMove: new Map(byMove) });
-    const nextWeek = season.inputs.currentWeek + 1;
+    const nextWeek = future ? league.period : season.inputs.currentWeek + 1;
     let i = 0;
     let timer = 0 as unknown as ReturnType<typeof setTimeout>;
     const step = () => {
@@ -273,8 +277,8 @@ export default function StreamersView({
           moveKey(r),
           pick(
             engine.run({
-              current: { ...exportSides, [teamId]: r.weekMoments, [oppId]: oppMoments },
-              changes: [{ teamId, drop: r.drop ? [r.drop.name] : [], add: [add] }],
+              current: future ? exportSides : { ...exportSides, [teamId]: r.weekMoments, [oppId]: oppMoments },
+              changes: [{ teamId, drop: r.drop ? [r.drop.name] : [], add: [add], ...(future ? { fromWeek: league.period } : {}) }],
             })
           )
         );

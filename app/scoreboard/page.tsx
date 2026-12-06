@@ -12,6 +12,7 @@ import ScoreboardTabs from "@/components/ScoreboardTabs";
 import SectionHash from "@/components/SectionHash";
 import { buildWeekRecap } from "@/components/WeekRecap";
 import WeekSelect from "@/components/WeekSelect";
+import { buildFutureWeek } from "@/lib/futureWeek";
 import LiveSeed from "@/components/LiveSeed";
 import { liveSeed } from "@/lib/liveMatchup";
 import { periodLabel } from "@/lib/league";
@@ -34,7 +35,8 @@ import {
  *   past     a RECAP — ESPN's own box-score layout: the head-to-head category sheet, the
  *            acquisition line, and a per-player table for each side
  *   current  the same layout, LIVE — banked totals fetched fresh, projections untouched
- *   future   a PREVIEW — nothing is banked yet, so it is projection only
+ *   future   the current week's page on that week's projected sides (lib/futureWeek.ts),
+ *            nothing live: the schedule grid in place of the scoreboard
  *
  * Every state renders through the SAME three panels (your box score / the head-to-head /
  * their box score) via `ScoreboardTabs` — a mobile segmented control, a continuous stacked
@@ -60,7 +62,6 @@ export default async function Page({
   const isPast =
     sp.period != null && Number.isFinite(asked) && asked !== league.period;
 
-  const slim = trimLeague(league, { matchupTeamId: me.id });
   const byId = new Map(league.teams.map((t) => [t.id, t]));
   const abbrev = (id: number) => byId.get(id)?.abbrev || byId.get(id)?.name.slice(0, 4) || "";
 
@@ -114,22 +115,34 @@ export default async function Page({
     );
   }
 
-  // ---- a week that has not started: projection only, nothing banked ----
-  if (isPast && asked > league.period) {
+  // ---- the current week, or a FUTURE week shown the same way (owner, 2026-12-06) ----
+  // A future week is built as if it were current (lib/futureWeek.ts: that week's rosters,
+  // games and schedule from the season inputs) and goes through the SAME page below with
+  // nothing live: the schedule grid replaces the scoreboard and its
+  // tabs, and every other section is the current week's own.
+  const future = isPast && asked > league.period;
+  const fw = future ? buildFutureWeek(league, me.id, asked) : null;
+  if (future && !fw) {
     return (
       <>
         <WeekSelect weeks={weeks} selected={asked} current={league.period} />
         <p className="notice">
-          {periodLabel(league, asked)} hasn&rsquo;t started. Projections appear once the
-          export covers it — the snapshot only carries rosters and games left for the
-          CURRENT period.
+          {periodLabel(league, asked)} hasn&rsquo;t started, and the export has no projection
+          for it (a playoff round, or an export from before 2026-12-06).
         </p>
       </>
     );
   }
-
-  // ---- the current week ----
-  const r = resolveMatchup(league, me.id);
+  const wk = fw ? fw.league : league;
+  const r = fw
+    ? {
+        matchup: fw.matchup,
+        isHome: fw.isHome,
+        oppId: fw.oppId,
+        youName: byId.get(me.id)?.name ?? "Your team",
+        oppName: byId.get(fw.oppId)?.name ?? "Opponent",
+      }
+    : resolveMatchup(league, me.id);
   if (!r) {
     return (
       <>
@@ -140,6 +153,7 @@ export default async function Page({
       </>
     );
   }
+  const liveOn = !demo && !fw;
 
   // Same box lines / acquisition data the recap uses, for THIS period — populated because
   // the exporter always includes the currently-active period even when the schedule table
@@ -148,8 +162,12 @@ export default async function Page({
   const currentGame = league.periodResults
     ?.find((p) => p.period === league.period)
     ?.games.find((g) => g.homeId === me.id || g.awayId === me.id);
-  const youAcq = currentGame && (r.isHome ? currentGame.homeAcq : currentGame.awayAcq);
-  const oppAcq = currentGame && (r.isHome ? currentGame.awayAcq : currentGame.homeAcq);
+  const nowYouAcq = currentGame && (r.isHome ? currentGame.homeAcq : currentGame.awayAcq);
+  const nowOppAcq = currentGame && (r.isHome ? currentGame.awayAcq : currentGame.homeAcq);
+  // A future week starts with the full allowance.
+  const fresh = (a?: { used: number; max: number }) => (a ? { used: 0, max: a.max } : undefined);
+  const youAcq = fw ? fresh(nowYouAcq) : nowYouAcq;
+  const oppAcq = fw ? fresh(nowOppAcq) : nowOppAcq;
   const lines = (id: number) => box?.periods[String(league.period)]?.[String(id)] ?? [];
   const gp = (id: number) => lines(id).reduce((a, l) => a + (l.gp || 0), 0);
 
@@ -167,7 +185,7 @@ export default async function Page({
    * totals poller (lib/useLiveTotals), so four sections cost one ESPN request, not four.
    * One trimmed league (with free agents, for Streamers) is handed to all of them.
    */
-  const deckLeague = trimLeague(league, { matchupTeamId: me.id, freeAgents: true });
+  const deckLeague = trimLeague(wk, { matchupTeamId: me.id, freeAgents: true });
   // The planner's Long term drops: long-term values from the FULL pool (deckLeague has
   // none), sent for just your roster and the free agents.
   const allLongTerm = longTermValues(league);
@@ -177,7 +195,8 @@ export default async function Page({
       .map((n) => [n, Math.round(allLongTerm.get(n)! * 100) / 100])
   );
   // The Streamers table's playoff / title odds: the season engine's inputs (lib/seasonOdds.ts),
-  // compact — only your roster's and the free agents' lines, not the whole pool.
+  // compact — only your roster's and the free agents' lines, not the whole pool. On a future
+  // week a move starts in that week (StreamersView).
   const mySide = r.isHome ? r.matchup.home : r.matchup.away;
   const seasonCtx = buildSeasonPack(league, me.id, [
     ...mySide.players.map((p) => p.name),
@@ -195,107 +214,141 @@ export default async function Page({
     const e = p.eligibleSlots?.length ? p.eligibleSlots : [p.position].filter(Boolean);
     if (e.length) eligibility[p.name] = e;
   }
-  const preWeekLog = await loadPredictions();
-  const forecast = forecastFor(preWeekLog, league, league.period, me.id);
+  const preWeekLog = fw ? null : await loadPredictions();
+  const forecast = fw ? null : forecastFor(preWeekLog!, league, league.period, me.id);
   // The week so far, for the win-probability chart: pre-week forecast + every refresh.
-  const history = winProbHistory(
-    preWeekLog,
-    await loadWinProbLog(),
-    league,
-    league.period,
-    me.id
-  );
+  const history = fw
+    ? []
+    : winProbHistory(preWeekLog!, await loadWinProbLog(), league, league.period, me.id);
 
   // Live totals fetched HERE, so the first paint is current — not the export's snapshot
   // swapped for live numbers a second later (owner, 2026-10-21). Null (demo, or ESPN
   // slow) paints the snapshot as before; see LiveSeed.
-  const seed = demo ? null : await liveSeed(league.period, me.id);
+  const seed = liveOn ? await liveSeed(league.period, me.id) : null;
+  const period = wk.period;
 
   return (
-    <LiveSeed period={league.period} teamId={me.id} data={seed}>
+    // key: a week change REMOUNTS every section. Without it React keeps each client
+    // component's state across the picker's navigation, and the current week's live totals,
+    // lineups and played games showed on the next week (owner, 2026-12-06).
+    <LiveSeed key={period} period={period} teamId={me.id} data={seed}>
       {/* Title + section links, one band — frozen at the top on a phone (.cm-head). */}
       <div className="cm-head">
-      <WeekSelect weeks={weeks} selected={league.period} current={league.period} />
+      <WeekSelect weeks={weeks} selected={period} current={league.period} />
 
       <nav className="cm-jump" aria-label="Sections">
-        <a href="#scoreboard">Scoreboard</a>
+        <a href="#scoreboard">{fw ? "Schedule" : "Scoreboard"}</a>
         <a href="#odds">Win Prob</a>
         <a href="#projections">Projections</a>
         <a href="#streamers">Streamers</a>
         <a href="#planner">Planner</a>
-        <a href="#bench">Bench</a>
+        {!fw && <a href="#bench">Bench</a>}
       </nav>
       </div>
       {/* Each section's own address: /scoreboard#streamers etc. The URL follows your
           scroll, and opening one (or coming back to it) lands on that section. */}
       <SectionHash ids={SECTION_IDS} />
 
-      <section id="scoreboard" className="cm-sec">
-        <Scoreboard
-          key={league.period}
-          live={!demo}
-          league={deckLeague}
-          matchup={r.matchup}
-          isHome={r.isHome}
-          teamId={me.id}
-          youName={r.youName}
-          oppName={r.oppName}
-          youAcq={youAcq}
-          oppAcq={oppAcq}
-          youGp={gp(me.id)}
-          oppGp={gp(r.oppId)}
-          mineLabel={abbrev(me.id)}
-          oppLabel={abbrev(r.oppId)}
-        />
-        <MatchupDeck
-          box={
-            // Live from ESPN (players' matchup-to-date lines, games in progress
-            // included), painted from the exported lines first.
-            <LiveBoxScores
-              period={league.period}
-              teamId={me.id}
-              live={!demo}
-              stats={league.stats}
-              youName={r.youName}
-              oppName={r.oppName}
-              snapshotYou={you.current}
-              snapshotOpp={oppSide.current}
-              youLines={lines(me.id)}
-              oppLines={lines(r.oppId)}
-            />
-          }
-          // Today's ESPN rosters, so a pickup shows before the next export.
-          schedule={
-            <LiveWeekSchedule
-              live={!demo}
-              eligibility={eligibility}
-              league={deckLeague}
-              matchup={r.matchup}
-              isHome={r.isHome}
-              teamId={me.id}
-              youName={r.youName}
-              oppName={r.oppName}
-            />
-          }
-          roster={
-            <LiveRosterView
-              live={!demo}
-              league={deckLeague}
-              matchup={r.matchup}
-              isHome={r.isHome}
-              teamId={me.id}
-              youName={r.youName}
-              oppName={r.oppName}
-            />
-          }
-        />
-      </section>
+      {fw ? (
+        // A future week: no scoreboard or box score (owner, 2026-12-06) - the Schedule and
+        // Roster tabs, then the same sections as the current week.
+        <section id="scoreboard" className="cm-sec">
+          <MatchupDeck
+            schedule={
+              <LiveWeekSchedule
+                preview
+                live={false}
+                eligibility={eligibility}
+                league={deckLeague}
+                matchup={r.matchup}
+                isHome={r.isHome}
+                teamId={me.id}
+                youName={r.youName}
+                oppName={r.oppName}
+              />
+            }
+            roster={
+              <LiveRosterView
+                live={false}
+                league={deckLeague}
+                matchup={r.matchup}
+                isHome={r.isHome}
+                teamId={me.id}
+                youName={r.youName}
+                oppName={r.oppName}
+              />
+            }
+          />
+        </section>
+      ) : (
+        <section id="scoreboard" className="cm-sec">
+          <Scoreboard
+            key={period}
+            live={liveOn}
+            league={deckLeague}
+            matchup={r.matchup}
+            isHome={r.isHome}
+            teamId={me.id}
+            youName={r.youName}
+            oppName={r.oppName}
+            youAcq={youAcq}
+            oppAcq={oppAcq}
+            youGp={gp(me.id)}
+            oppGp={gp(r.oppId)}
+            mineLabel={abbrev(me.id)}
+            oppLabel={abbrev(r.oppId)}
+          />
+          <MatchupDeck
+            box={
+              // Live from ESPN (players' matchup-to-date lines, games in progress
+              // included), painted from the exported lines first.
+              <LiveBoxScores
+                period={league.period}
+                teamId={me.id}
+                live={liveOn}
+                stats={league.stats}
+                youName={r.youName}
+                oppName={r.oppName}
+                snapshotYou={you.current}
+                snapshotOpp={oppSide.current}
+                youLines={lines(me.id)}
+                oppLines={lines(r.oppId)}
+              />
+            }
+            // Today's ESPN rosters, so a pickup shows before the next export.
+            schedule={
+              <LiveWeekSchedule
+                live={liveOn}
+                eligibility={eligibility}
+                league={deckLeague}
+                matchup={r.matchup}
+                isHome={r.isHome}
+                teamId={me.id}
+                youName={r.youName}
+                oppName={r.oppName}
+              />
+            }
+            roster={
+              <LiveRosterView
+                live={liveOn}
+                league={deckLeague}
+                matchup={r.matchup}
+                isHome={r.isHome}
+                teamId={me.id}
+                youName={r.youName}
+                oppName={r.oppName}
+              />
+            }
+          />
+        </section>
+      )}
 
       <section id="odds" className="cm-sec">
         <h2 className="cm-h">Matchup Odds</h2>
         <MatchupView
           embedded
-          live={!demo}
+          preview={!!fw}
+          live={liveOn}
           league={deckLeague}
           matchup={r.matchup}
           isHome={r.isHome}
@@ -312,7 +365,7 @@ export default async function Page({
       <section id="streamers" className="cm-sec">
         <h2 className="cm-h">Streamers</h2>
         <StreamersView
-          live={!demo}
+          live={liveOn}
           league={deckLeague}
           matchup={r.matchup}
           isHome={r.isHome}
@@ -325,7 +378,7 @@ export default async function Page({
       <section id="planner" className="cm-sec">
         <h2 className="cm-h">Week Planner</h2>
         <WeekPlanner
-          live={!demo}
+          live={liveOn}
           league={deckLeague}
           matchup={r.matchup}
           isHome={r.isHome}
@@ -335,10 +388,12 @@ export default async function Page({
         />
       </section>
 
+      {/* Bench Strategy: not on a future week (owner, 2026-12-06). */}
+      {!fw && (
       <section id="bench" className="cm-sec">
         <h2 className="cm-h">Bench Strategy</h2>
         <BenchView
-          live={!demo}
+          live={liveOn}
           eligibility={eligibility}
           league={deckLeague}
           matchup={r.matchup}
@@ -346,6 +401,7 @@ export default async function Page({
           teamId={me.id}
         />
       </section>
+      )}
     </LiveSeed>
   );
 }
@@ -392,5 +448,13 @@ function weekOptions(
     : out;
 
   deduped.push({ period: league.period, label: currentLabel });
+
+  // Upcoming regular-season weeks, each opening its preview (owner, 2026-12-06).
+  const seen = new Set(deduped.map((d) => d.period));
+  for (const w of league.seasonData?.seasonInputs?.schedule ?? []) {
+    if (w.period <= league.period || seen.has(w.period)) continue;
+    if (!w.pairs.some(([a, b]) => a === teamId || b === teamId)) continue;
+    deduped.push({ period: w.period, label: periodLabel(league, w.period) });
+  }
   return deduped.sort((a, b) => a.period - b.period);
 }

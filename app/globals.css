@@ -8150,11 +8150,16 @@ table.sheet.ws-table { min-width: 760px; }
 table.sheet.ws-table th.ws-day,
 table.sheet.ws-table td.ws-cell,
 table.sheet.ws-table td.ws-count { text-align: center; white-space: nowrap; }
+/* The GL / xGL totals sit under right-aligned number columns: right-align them too, or the
+   day-count centring above pulls them off the column (owner, 2026-12-06). */
+table.sheet.ws-table td.num.ws-count { text-align: right; }
 .ws-player { white-space: nowrap; }
 .ws-team { display: block; font-size: 0.7rem; color: var(--ink-3); }
 .ws-st { font-weight: 700; }
 .ws-st.out { color: var(--bad); }
 .ws-st.day { color: var(--clay); }
+/* A future week's EXPECTED status note ("exp.", "exp. back 12/10"): lib/futureWeek.ts. */
+.ws-st-exp { color: var(--ink-3); font-size: 0.72rem; font-weight: 400; font-style: italic; white-space: nowrap; }
 .ws-cell { color: var(--ink-3); font-size: 0.82rem; }
 .ws-cell.ws-game { color: var(--ink); font-weight: 600; }
 /* A game that would not start: the day is over the slot count and he is the odd one out. */
@@ -8421,6 +8426,9 @@ table.sheet.ws-table tfoot tr.pl-foot-base td { border-top: 0; font-weight: 400;
   .three-up { grid-template-columns: 1fr; gap: 0.5rem; }
 }
 .three-up .wpc { margin: 0.4rem 0 0; }
+/* A future week's odds (no week-so-far chart): gauge + distribution across the width. */
+.three-up.two-up { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+@media (max-width: 760px) { .three-up.two-up { grid-template-columns: 1fr; } }
 
 /* ===================================================================== GAME DAY
    /gametime (2026-10-21; was /gameday): tonight's NBA games, live, and what they do to your matchup.
@@ -9221,3 +9229,36 @@ table.sheet.st-table td { padding: 0.38rem 0.4rem; }
 table.sheet.sortable.st-table th:first-child .th-sort,
 table.sheet.st-table td:first-child { padding-left: 0.6rem; }
 table.sheet.st-table .sort-caret:not(.on) { display: none; }
+
+
+/* ============================================================================
+   WINTER (owner, 2026-12-06: "something similar" to Puck Engine's winter look)
+   December only: the inline script in app/layout.tsx puts data-holiday="winter" on <html>
+   (?winter=1 previews it in any month). One touch: the winter logo in the desktop header
+   (the ball in a Santa hat, below). Tried and dropped (owner, 2026-12-06): a CSS snow cap
+   and a CSS-drawn hat (not professional), and snowfall behind the header (distracting).
+   Mobile has no header (bottom bar only), so it stays plain.
+   ============================================================================ */
+/* The winter logo (owner, 2026-12-06): the owner's image-generated mark, the ball in a
+   Santa hat, cut out to transparent and cropped (public/logo-mark-winter.png, 3x for
+   retina). It replaces the plain mark without moving anything: .nav-mark keeps its box
+   (visibility, not display) and this sits over it, sized and offset so the BALL lands
+   exactly where the plain one is (both measured from the navy ring: the plain ball fills
+   its 38px box; the hat overhangs 8px left and 9.6px up, inside the header's ~12px of
+   spare height). Background, not an <img>, so the file is only fetched in December. */
+:root[data-holiday="winter"] .nav-mark {
+  visibility: hidden;
+}
+:root[data-holiday="winter"] .nav-brand {
+  position: relative;
+}
+:root[data-holiday="winter"] .nav-brand::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: calc(50% - 19px - 9.6px);
+  width: 45.9px;
+  height: 46.5px;
+  pointer-events: none;
+  background: url("/logo-mark-winter.png") no-repeat 0 0 / 100% 100%;
+}

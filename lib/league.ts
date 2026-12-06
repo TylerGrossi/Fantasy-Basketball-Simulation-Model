@@ -30,7 +30,20 @@ export interface PlayerRow {
    */
   value?: number;
   status: string;
+  /**
+   * Set on a FUTURE week's rows only (lib/futureWeek.ts): `status` there is his EXPECTED
+   * status for that week (today's ESPN status against his expected return), and this is the
+   * note shown beside it - "exp." or "exp. back 12/10".
+   */
+  statusNote?: string;
   injured: boolean;
+  /**
+   * A FUTURE week's row only (lib/futureWeek.ts): the days he is fit to play but outside
+   * the 13 active spots that week (lowest value with more than 13 on the roster), so those
+   * games don't count. Not `injured` - the grid shows them as not counting, not as out;
+   * days before an injury return stay out.
+   */
+  capped?: string[];
   /**
    * BENCH FILL (2026-11-21, lib/lineupCount.ts): expected extra games from days he starts on
    * the bench but gets a spot because someone ahead of him does not play. Set only on the
@@ -209,7 +222,8 @@ export interface PlayoffOddsRow {
    * current week is not in it (that comes from the matchup snapshot). Absent on exports
    * built before it was added.
    */
-  projWeeks?: Record<string, { score: number[]; win: number; tie: number }>;
+  /** `xcats` = mean categories won; absent on exports built before 2026-12-06. */
+  projWeeks?: Record<string, { score: number[]; xcats?: number; win: number; tie: number }>;
 }
 
 export interface PoolPlayer {
@@ -381,6 +395,17 @@ export interface LeagueData extends LeagueMeta {
    * game - they play ~92% of them). A player with no row projects every game.
    */
   availability?: Record<string, Array<[string, number]>>;
+  /**
+   * Will They Play for FUTURE weeks (AvailabilityPlayer.ahead), attached by loadLeague.
+   * Only buildFutureWeek reads it (as that week's `availability`); trimLeague drops it.
+   */
+  availabilityAhead?: Record<string, Array<[string, number]>>;
+  /**
+   * ESPN's expected return date (YYYY-MM-DD) per player, from availability.json. Server-only
+   * like `availabilityAhead`: the future-week preview counts a free agent's games from it
+   * (lib/futureWeek.ts), the export's rule for rostered players.
+   */
+  availabilityReturn?: Record<string, string>;
   /**
    * Every rostered player's ESPN eligible slots, attached by loadLeague from the player
    * pool, so any page can seat a LEGAL lineup (lib/lineupCount.ts, lib/crowdedDays.ts).
@@ -827,4 +852,21 @@ export function scheduledGames(p: PlayerRow): number {
  */
 export function nameHasSeason(name: string, season: number): boolean {
   return name.includes(String(season)) || name.includes(String(season - 1));
+}
+
+/**
+ * xGames (owner, 2026-11-21): the counted games Will They Play expects - each start's chance
+ * of being played, plus bench fill (a benched player seated when a starter sits). What the
+ * projection counts; "Games left" is the starts the lineup can use if everyone plays.
+ */
+export function expectedGames(league: LeagueData, side: TeamSide): number {
+  return side.players.reduce((a, p) => a + playerExpectedGames(league, p), 0);
+}
+
+/** One player's share of xGames: his starts' chances of being played, plus bench fill. */
+export function playerExpectedGames(league: LeagueData, p: PlayerRow): number {
+  const fill = p.benchFill ?? 0; // bench fill (lib/lineupCount.ts)
+  if (p.gamesLeft <= 0) return fill;
+  const probs = availProbs(league, p.name, p.gamesLeft);
+  return (probs ? probs.reduce((s, x) => s + x, 0) : p.gamesLeft) + fill;
 }

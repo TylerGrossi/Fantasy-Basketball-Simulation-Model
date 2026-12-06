@@ -2,8 +2,10 @@
  * THE season engine (2026-11-09): playoff, seed and title odds, projected records and
  * every unplayed week's win chance. One implementation, run in two places:
  *
- *   - the export's Node step (scripts/node/season.ts) writes the Playoffs page's table and
- *     Schedule's future weeks (`seasonData.playoffOdds`);
+ *   - the export's Node step (scripts/node/season.ts) writes the Playoffs page's table
+ *     (`seasonData.playoffOdds`). Its `projWeeks` are NOT shown as a week's odds: every
+ *     week % on the site is the week model (lib/futureWeek.ts futureWeekOutcome; owner,
+ *     2026-12-06);
  *   - the browser re-runs it per move for Streamers' and Recent Moves' playoff/title change.
  *
  * Before this there were two engines with different inputs (a Python Monte Carlo that
@@ -94,6 +96,12 @@ export interface SeasonInputs {
   schedule: Array<{ period: number; pairs: Array<[number, number]> }>;
   /** Matchup period -> NBA team -> game days that week (for a pickup's weeks). */
   nbaWeekDays: Record<string, Record<string, number[]>>;
+  /**
+   * Matchup period -> that week's dates and every NBA team's games with opponent labels,
+   * the `weekSchedule` shape (the future-week preview, lib/futureWeek.ts). Absent on
+   * exports before 2026-12-06.
+   */
+  weekSchedules?: Record<string, { start: string; end: string; teams: Record<string, Record<string, string>> }>;
   bracket: SeasonBracket | null;
 }
 
@@ -107,6 +115,11 @@ export interface RosterChange {
   teamId: number;
   drop?: string[];
   add?: SeasonPlayer[];
+  /**
+   * First week the change applies (a move planned for a FUTURE week on its preview,
+   * 2026-12-06); earlier weeks keep the exported roster. Absent = every week after this one.
+   */
+  fromWeek?: number;
 }
 
 export interface RunOptions {
@@ -125,7 +138,7 @@ export interface TeamOdds {
   /** Seed 1..playoffTeams then "no_playoffs", 0-100. */
   seeds: Record<string, number>;
   projRecord: [number, number, number];
-  projWeeks: Record<string, { score: [number, number]; win: number; tie: number }>;
+  projWeeks: Record<string, { score: [number, number]; xcats: number; win: number; tie: number }>;
 }
 
 /**
@@ -181,6 +194,40 @@ export function countedGames(
     for (const p of starters) out.set(p, (out.get(p) ?? 0) + 1);
   }
   return out;
+}
+
+/**
+ * A team's moments over weeks `ws` (one week, or a two-week round): each player's
+ * counted games summed over the weeks, then ONE playerMoments per player - his
+ * projection error is shared by both weeks of a round, so it scales with the total.
+ * Plus each week's WEEK term (the gauge's, lib/league.ts weekTerm): a future week is a
+ * whole week nobody knows the injuries and moves of yet. Weeks are independent, so a
+ * two-week round adds the two weeks' terms.
+ *
+ * Exported so other code can build a team-week on exactly the sides the season sim plays.
+ * `games` = counted games per player.
+ */
+export function teamWeekMoments(
+  meta: SeasonMeta,
+  inputs: Pick<SeasonInputs, "rosterCap" | "dailyCap">,
+  players: SeasonPlayer[],
+  ws: number[]
+): { moments: Moments; games: Map<SeasonPlayer, number> } {
+  const zero = (): Moments => ({ mu: meta.stats.map(() => 0), var: meta.stats.map(() => 0) });
+  const g = new Map<SeasonPlayer, number>();
+  let wk = meta.stats.map(() => 0);
+  for (const w of ws) {
+    let week = zero();
+    for (const [p, n] of countedGames(players, w, inputs.rosterCap, inputs.dailyCap)) {
+      g.set(p, (g.get(p) ?? 0) + n);
+      if (n > 0) week = addMoments(week, { mu: p.avg.map((a) => a * n), var: meta.stats.map(() => 0) });
+    }
+    const t = weekTerm(meta, week.mu);
+    wk = wk.map((x, i) => x + t[i]);
+  }
+  let m = zero();
+  for (const [p, n] of g) if (n > 0) m = addMoments(m, playerMoments(p.avg, n, meta.variance, meta.projectionError));
+  return { moments: { mu: m.mu, var: m.var.map((v, i) => v + wk[i]), wk }, games: g };
 }
 
 /** mulberry32 from a 32-bit seed. */
@@ -262,29 +309,8 @@ export function makeSeasonEngine(meta: SeasonMeta, inputs: SeasonInputs, sims = 
     }
   }
 
-  const zero = (): Moments => ({ mu: meta.stats.map(() => 0), var: meta.stats.map(() => 0) });
-  // A team's moments over weeks `ws` (one week, or a two-week round): each player's
-  // counted games summed over the weeks, then ONE playerMoments per player - his
-  // projection error is shared by both weeks of a round, so it scales with the total.
-  // Plus each week's WEEK term (the gauge's, lib/league.ts weekTerm): a future week is a
-  // whole week nobody knows the injuries and moves of yet. Weeks are independent, so a
-  // two-week round adds the two weeks' terms.
-  const sumWeeks = (players: SeasonPlayer[], ws: number[]): Moments => {
-    const g = new Map<SeasonPlayer, number>();
-    let wk = meta.stats.map(() => 0);
-    for (const w of ws) {
-      let week = zero();
-      for (const [p, n] of countedGames(players, w, inputs.rosterCap, inputs.dailyCap)) {
-        g.set(p, (g.get(p) ?? 0) + n);
-        if (n > 0) week = addMoments(week, { mu: p.avg.map((a) => a * n), var: meta.stats.map(() => 0) });
-      }
-      const t = weekTerm(meta, week.mu);
-      wk = wk.map((x, i) => x + t[i]);
-    }
-    let m = zero();
-    for (const [p, n] of g) if (n > 0) m = addMoments(m, playerMoments(p.avg, n, meta.variance, meta.projectionError));
-    return { mu: m.mu, var: m.var.map((v, i) => v + wk[i]), wk };
-  };
+  const sumWeeks = (players: SeasonPlayer[], ws: number[]): Moments =>
+    teamWeekMoments(meta, inputs, players, ws).moments;
   /**
    * Per category, the threshold in the copula's units: team A wins category c in a draw
    * when sgn_c * z_c < q_c + (shift_A - shift_B), q_c = Phi^-1(P(A wins c)). The same
@@ -319,20 +345,22 @@ export function makeSeasonEngine(meta: SeasonMeta, inputs: SeasonInputs, sims = 
     // Rosters with the changes applied.
     const players = inputs.teams.map((t) => t.players);
     const changed = new Set<number>();
+    const changeFrom = new Map<number, number>();
     for (const ch of opts.changes ?? []) {
       const i = ix.get(ch.teamId);
       if (i == null) continue;
       const out = new Set(ch.drop ?? []);
       players[i] = [...players[i].filter((p) => !out.has(p.name)), ...(ch.add ?? [])];
       changed.add(i);
+      changeFrom.set(i, Math.min(changeFrom.get(i) ?? Infinity, ch.fromWeek ?? -Infinity));
     }
     const cur = opts.current ?? {};
     const weekM = (t: number, w: number) =>
       w === inputs.currentWeek && cur[ids[t]]
         ? cur[ids[t]]
-        : changed.has(t)
+        : changed.has(t) && w >= (changeFrom.get(t) ?? -Infinity)
           ? sumWeeks(players[t], [w])
-          : (baseWeek[t].get(w) ?? sumWeeks(players[t], [w]));
+          : (baseWeek[t].get(w) ?? sumWeeks(inputs.teams[t].players, [w]));
     // Regular-season thresholds per slot.
     const qSlot: Array<{ a: number; b: number; q: Float64Array; week: number }> = [];
     weeks.forEach((w) => {
@@ -452,13 +480,17 @@ export function makeSeasonEngine(meta: SeasonMeta, inputs: SeasonInputs, sims = 
           let mode = 0;
           let wins = 0;
           let ties = 0;
+          let catSum = 0;
           for (let k = 0; k <= C; k++) {
             total += h[k];
+            catSum += k * h[k];
             if (h[k] > h[mode]) mode = k;
             if (k * 2 > C) wins += h[k];
             else if (k * 2 === C) ties += h[k];
           }
-          if (total) projWeeks[String(w.period)] = { score: [mode, C - mode], win: wins / total, tie: ties / total };
+          // xCats: the MEAN categories won (owner, 2026-12-06), shown on the Schedule in
+          // place of the modal score, which jumped between whole records week to week.
+          if (total) projWeeks[String(w.period)] = { score: [mode, C - mode], xcats: catSum / total, win: wins / total, tie: ties / total };
         }
       }
       out.set(ids[t], {
@@ -570,7 +602,7 @@ export function oddsTable(
       projRecord: o.projRecord.map(r1),
       seedProbs: Object.fromEntries(Object.entries(o.seeds).map(([k, v]) => [k, r3(v)])),
       projWeeks: Object.fromEntries(
-        Object.entries(o.projWeeks).map(([w, v]) => [w, { score: v.score, win: Math.round(v.win * 1e4) / 1e4, tie: Math.round(v.tie * 1e4) / 1e4 }])
+        Object.entries(o.projWeeks).map(([w, v]) => [w, { score: v.score, xcats: Math.round(v.xcats * 100) / 100, win: Math.round(v.win * 1e4) / 1e4, tie: Math.round(v.tie * 1e4) / 1e4 }])
       ),
     };
   });

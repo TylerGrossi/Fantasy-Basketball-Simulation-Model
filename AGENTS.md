@@ -146,9 +146,28 @@ and PER-GAME RATE 0.957 - but the rate gap was the early-season prior running ho
 by week (0.905, 0.929, 0.984, 1.006); the games gap did not (0.886-0.916 every week). Fixed by
 Will They Play for every player (below).
 
-**ONE SEASON ENGINE (2026-11-09) - every season number comes from `lib/seasonOdds.ts`.**
-The Playoffs page, Schedule's future weeks, League/Team odds, Streamers' and Recent Moves'
-playoff/title change all run it. Before, a Python Monte Carlo (spread each team-week by
+**Schedule GP, current week (owner, 2026-12-06: "the same logic as the current matchup").**
+Games played so far + Current Matchup's games LEFT (today's games stay left until played),
+live in components/ScheduleLiveWeek.tsx: ESPN's live GP (`youLines`, and `homeGp`/`awayGp`
+per matchup from /api/live) + the gauge's live sides; other teams via League Home's
+remainingSide. lib/weekGames.ts gives the export's snapshot of the same two numbers for
+the first paint. Replaced an 18:00 ET cut-off guess that dropped tonight's games from the
+evening exports. WeekSchedule's GL column waits for today's date (no whole-week first
+paint); its xGL total sums the rows shown.
+
+**WEEK % = THE WEEK MODEL, ALWAYS (owner, 2026-12-06).** "When we are showing a week % to
+win they should always follow the week model even if its in the future." Every week's win
+% and expected cats - current or future, any page - is the gauge pipeline
+(gaugeSides `projectedSides` -> `matchupOutcome`). Future weeks: lib/futureWeek.ts
+`futureWeekOutcome` (the preview's own gauge), so Schedule's row N and
+`/scoreboard?period=N` print the same number. Never show the season engine's `projWeeks`
+as a week's odds; it is still exported but nothing on the site reads it.
+
+**ONE SEASON ENGINE (2026-11-09) - every SEASON number comes from `lib/seasonOdds.ts`.**
+The Playoffs page, League/Team odds, projected records, Streamers' and Recent Moves'
+playoff/title change all run it (owner, 2026-12-06: playoff and title odds keep this
+model). Its weeks differ from the week model's on purpose: every counted game played (no
+Will They Play), top 10 by value on crowded days, plus the season strength shift. Before, a Python Monte Carlo (spread each team-week by
 the per-GAME cv: every future week ~50%) and a lighter TS model (3.5 games a week for
 everyone) disagreed; the Python one (`simulate_playoff_probabilities`) is RETIRED - not
 called, kept only until the TS engine has run a season.
@@ -156,6 +175,65 @@ called, kept only until the TS engine has run a season.
   every rostered player's blended line, league value and injury-aware game DAYS per
   remaining week (playoff weeks too), the schedule, records, all-play strength, bracket
   state, NBA teams' days (for pickups). No maths in Python.
+- **xCats + future-week preview (owner, 2026-12-06).** The Schedule shows each future week's
+  week-model `expectedCats` as an expected score ("7.0-8.0", no tag) instead of the modal score ("proj 10-5" read as a predicted result
+  and could sit beside a 47% win). The current week shows the live `expectedCats`.
+  - **A future week IS the current-week page (owner: "if we show the same stuff, just
+    show that").** `/scoreboard?period=N` (regular season; future weeks are in the week
+    picker) builds that week as if current (lib/futureWeek.ts `buildFutureWeek`: rosters
+    from `seasonInputs`, `gamesLeft` = `countedGames`, `nbaGamesLeft` = his injury-aware
+    days, `weekSchedule` from `seasonInputs.weekSchedules`, free agents' games that week,
+    that week's Will They Play as `availability`, nothing banked, `period` = that week) and runs the SAME page code
+    with nothing live. Its sides' `projMu` are CERTAIN games (playerMoments), like the
+    export's current week: the gauge's `applyAvailability` applies Will They Play. Building
+    them with rowMoments counted it twice (fixed 2026-12-06: week 8 read 58.1%, now 49.8%).
+    The Schedule's future rows come from this same build (`futureWeekOutcome`, verified
+    equal for weeks 8-12).
+    Status on a future week is the EXPECTED one (`expectedStatus`, owner 2026-12-06):
+    today's ESPN status against when he is back - a rostered player's from his own
+    injury-aware days (so it never disagrees with his games), a free agent's from ESPN's
+    expected return (`availabilityReturn`, server-only) - shown with "exp." / "exp. back
+    M/D" (`statusNote`, `.ws-st-exp`). `injured` on a future row = fewer injury-aware days than
+    his team's games (his own days, never the 13-spot cut); a healthy player outside the
+    13 active spots gets `capped` (his playable dates): the grid strikes those games
+    through as not counting, and he is not in Injuries. Day-to-day shows nothing a week ahead. Free agents'
+    games that week follow the export's roster rule (healthy/DTD all, else from the
+    return date, none without one). The one difference: no scoreboard or box score (owner,
+    2026-12-06) - the top section is MatchupDeck with only the Schedule and Roster tabs
+    (`box` omitted).
+    MatchupView `preview` hides the week-so-far chart.
+  - **The page root is keyed by period** (`<LiveSeed key={period}>`): the week picker
+    navigates client-side, and without a remount every client section kept its state, so
+    week 8 showed the current week's banked totals (13.1 cats, opponent 0 games).
+  - **GL / xGL on the Schedule grid AND the Roster tab, current and future weeks**. Grid
+    GL = days still to play he can play (not greyed out as out / IR). xGL per player
+    `playerExpectedGames` (lib/league.ts; starts still to play x Will They Play + bench
+    fill, on the win probability's sides) and the side total, which equals Matchup Odds'
+    xGames. Future weeks use Will They Play too (owner, 2026-12-06: "if the 76ers play a
+    back-to-back we know Embiid sits one"): scripts/injury/score.py `score_ahead` chains
+    the look-ahead on from this week through every later regular-season week (back-to-
+    backs, rest habit, usual rate; ESPN Out = 0 before the return date, a clean streak
+    from it) -> `ahead` per player in availability.json -> `league.availabilityAhead`
+    (server only; trimLeague drops it) -> that week's rows as the future league's
+    `availability`. Week 8 xGL 26.00 -> 23.50. The look-ahead was tested one game ahead,
+    so weeks out it is closer to his usual rate than a sharp call; Embiid's second-night
+    rest is still under-predicted (66% vs 75% on 12/30; README: 64% predicted, 44% real).
+  - Future weeks also drop Bench Strategy (and its nav link) and the grid's crowded-days
+    line (`preview` on LiveWeekSchedule/WeekSchedule); Matchup Odds goes two-up
+    (`.three-up.two-up`: gauge + distribution across the width).
+  - GL/xGL totals on the grid footer only (the Roster's were removed, owner 2026-12-06);
+    xGL to two decimals. The
+    Roster's "GL (counted)" now comes from the SAME recounted sides as the grid
+    (LiveRosters `withCounted`), current week too - it used the export's by-value rule,
+    so the two tabs sat different players on one crowded day (Allen vs Curry).
+  - `seasonInputs.weekSchedules` (engine/simulation.py season_inputs): every remaining
+    week's dates + NBA games with opponent labels. Older exports fall back to offsets
+    from the current week's start labelled "GAME".
+  - Streamers' playoff/title odds on a preview: this week stays the export's and the move
+    applies from the previewed week (`RosterChange.fromWeek` in lib/seasonOdds.ts).
+  - Current-week GP on the Schedule = banked + left, with the box export's day counted as
+    unplayed before 6 PM ET (lib/weekGames.ts; a 5 AM export used to drop that day's games
+    from both halves).
 - **The caps are applied in the engine** (`countedGames`: 13 active by value, idle last;
   10 starters a day by value) - never baked into exported counts, or a pickup plays as a
   14th man (a streamer read +24 title points). Ported from `_roster_for_projection_caps` /
@@ -697,6 +775,17 @@ plain SVG/HTML they use `var(--cobalt)` etc. directly, so they follow `styles.py
 automatically. (A few literals remain at the top of the file for `create_scoreboard_vertical`
 and opacity blends.) Two-series chart colors (you vs. opponent) were validated for
 colorblind separation — keep that in mind if you re-hue them.
+
+**Winter (December only, owner 2026-12-06, after Puck Engine's).** One line of script in
+`app/layout.tsx` sets `data-holiday="winter"` on `<html>` in December, or with `?winter=1` to
+preview it. globals.css "WINTER" then swaps in the winter logo: the owner's image-generated
+ball in a Santa hat, cut out and cropped to `public/logo-mark-winter.png`, drawn over the
+plain mark (kept as a hidden placeholder) so the ball sits exactly where it normally does.
+Tried and dropped: a CSS snow cap and a CSS-drawn hat ("doesn't look professional"), and
+snowfall behind the header ("distracting"). Don't add snow back.
+It's confined to the header, with no data or chart changes.
+Mobile has no header, so it stays plain. It's on the client, not the server, so prerendered
+pages still turn it on and off with the month.
 
 ## 2026-27 SWITCH (2026-10-19) — read this first
 

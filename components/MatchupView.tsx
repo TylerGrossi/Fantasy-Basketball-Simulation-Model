@@ -8,7 +8,7 @@ import {
   scoreboardRows,
   categoryRecord,
   sideMoments,
-  availProbs,
+  expectedGames,
   type TeamSide,
 } from "@/lib/league";
 import { matchupOutcome, projectionPercentile, RATIO_PAIRS, ratioMoments, shotCorrelation } from "@/lib/probability";
@@ -59,6 +59,8 @@ interface Props {
    * names both teams and carries the live badge, so they are not repeated here.
    */
   embedded?: boolean;
+  /** A future week's preview (lib/futureWeek.ts): no week-so-far chart, nothing recorded yet. */
+  preview?: boolean;
 }
 
 
@@ -76,6 +78,7 @@ export default function MatchupView({
   forecast = null,
   embedded = false,
   history = [],
+  preview = false,
 }: Props) {
   // Live totals + each side's projection minus the games those totals already count.
   // The win probability's lineups: your Bench recommendation, his ESPN lineup (crowded days).
@@ -148,7 +151,7 @@ export default function MatchupView({
 
       {/* Three across: now (gauge), how it could end (distribution), how it got here
           (the week's chart). Stacks on narrower screens. */}
-      <div className="three-up">
+      <div className={preview ? "three-up two-up" : "three-up"}>
         <div>
           <h2>Win probability</h2>
           <WinProbabilityGauge percent={outcome.win * 100} />
@@ -157,15 +160,17 @@ export default function MatchupView({
           <h2>Score distribution</h2>
           <ScoreDistribution distribution={outcome.distribution} total={nCats} />
         </div>
-        <div>
-          <h2>This week</h2>
-          <WinProbChart
-            points={history}
-            liveWin={live.state === "live" ? outcome.win : null}
-            weekStart={league.weekSchedule?.start}
-            weekEnd={league.weekSchedule?.end}
-          />
-        </div>
+        {!preview && (
+          <div>
+            <h2>This week</h2>
+            <WinProbChart
+              points={history}
+              liveWin={live.state === "live" ? outcome.win : null}
+              weekStart={league.weekSchedule?.start}
+              weekEnd={league.weekSchedule?.end}
+            />
+          </div>
+        )}
       </div>
 
       <h2>Category analysis</h2>
@@ -330,19 +335,6 @@ function Header({ youName, oppName }: { youName: string; oppName: string }) {
       <span className="sb-name sb-name-right">{oppName}</span>
     </div>
   );
-}
-
-/**
- * xGames (owner, 2026-11-21): the counted games Will They Play expects - each start's chance
- * of being played, plus bench fill (a benched player seated when a starter sits). What the
- * projection counts; "Games left" is the starts the lineup can use if everyone plays.
- */
-function expectedGames(league: LeagueData, side: TeamSide): number {
-  return side.players.reduce((a, p) => {
-    if (p.gamesLeft <= 0) return a;
-    const probs = availProbs(league, p.name, p.gamesLeft);
-    return a + (probs ? probs.reduce((s, x) => s + x, 0) : p.gamesLeft);
-  }, 0) + side.players.reduce((a, p) => a + (p.benchFill ?? 0), 0); // bench fill (lib/lineupCount.ts)
 }
 
 /** One measure for both sides, You beside Opp (owner: games together, xGames together). */

@@ -27,6 +27,7 @@ export default function WeekSchedule({
   sides,
   layout,
   eligibility,
+  preview = false,
 }: {
   league: LeagueData;
   /** Your side first; the toggle switches between them. */
@@ -37,11 +38,15 @@ export default function WeekSchedule({
     players: PlayerRow[];
     lineup?: LineupOrder;
     crowded?: CrowdedDay[] | null;
+    /** Name -> xGames still to play (lib/league.ts playerExpectedGames); absent = no column. */
+    xGames?: Map<string, number>;
   }>;
   /** Starting slots in order; absent = the count-only cap. */
   layout?: string[];
   /** Name -> ESPN eligible slots. */
   eligibility?: Record<string, string[]>;
+  /** A future week (owner, 2026-12-06): no crowded-days line, no Bench references. */
+  preview?: boolean;
 }) {
   const sched = league.weekSchedule;
   const [which, setWhich] = useState(0);
@@ -105,8 +110,12 @@ export default function WeekSchedule({
     // Rows read in today's ESPN lineup order, PG first and IR last; who STARTS on a
     // crowded day is still the value rule above. Without live slots: by value, as before.
     const shown = byLineup(side.players, side.lineup ?? new Map(), (a, b) => rank(b) - rank(a));
-    return { players, shown, perDay, gameOf, healthy };
+    return { players, shown, perDay, gameOf, healthy, canPlay, future };
   }, [sched, side, days, slots, ptsIdx, layout, eligibility, today]);
+  // GL counts the days still to play, which needs today's date: unknown on the server and
+  // the first client render, so the column waits for it rather than counting the whole
+  // week and then dropping (2026-12-06 review). A future week is all still to play.
+  const glReady = preview || today != null;
 
   if (!sched || !grid) {
     return (
@@ -139,6 +148,7 @@ export default function WeekSchedule({
         </div>
       )}
 
+      {!preview && (
       <p className="ws-sum">
         {overDays.length === 0 ? (
           <>Every day fits: everyone with a game can start.</>
@@ -153,6 +163,7 @@ export default function WeekSchedule({
           </>
         )}
       </p>
+      )}
 
       <div className="table-scroll">
         <table className="sheet ws-table ws-compact">
@@ -170,13 +181,25 @@ export default function WeekSchedule({
                   {dayLabel(d)}
                 </th>
               ))}
-              <th className="num">Games</th>
+              <th
+                className="num"
+                title="Games still to play that he is projected to be available for (not out, not in an IR slot)"
+              >
+                GL
+              </th>
+              {side.xGames && (
+                <th className="num" title="Expected counted games still to play: starts after crowded-day sits, times Will They Play, plus bench fill">
+                  xGL
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
             {grid.shown.map((p) => {
               const [code, sev] = playerStatus(p.status);
-              const n = days.filter((d) => grid.gameOf(p, d)).length;
+              // Games LEFT (owner, 2026-12-06): days still to play he can play - the
+              // cells that are not greyed out as out / IR. A future week is all still to play.
+              const n = grid.future.filter((d) => grid.canPlay(p, d)).length;
               return (
                 <tr key={p.name}>
                   {slotCol && <td className="slot-cell">{side.lineup?.get(p.name)?.label ?? ""}</td>}
@@ -185,11 +208,15 @@ export default function WeekSchedule({
                         the whole roster fits in one screen. */}
                     <PlayerLink name={p.name} />
                     {code && <span className={`ws-st ${sev}`}> {code}</span>}
+                    {code && p.statusNote && <span className="ws-st-exp" title="Expected status for this week: today's ESPN status against his expected return date"> {p.statusNote}</span>}
                   </td>
                   {grid.perDay.map(({ d, starts, playing }) => {
                     const g = grid.gameOf(p, d);
-                    const sits = !!g && playing.has(p.name) && !starts.has(p.name);
-                    const out = !!g && !playing.has(p.name);
+                    // Outside the week's 13 active spots (a future week): his games don't
+                    // count. Struck through like a sit, never shown as out.
+                    const capped = !!g && !!p.capped?.includes(d);
+                    const sits = !!g && (capped || (playing.has(p.name) && !starts.has(p.name)));
+                    const out = !!g && !capped && !playing.has(p.name);
                     return (
                       <td
                         key={d}
@@ -197,8 +224,12 @@ export default function WeekSchedule({
                           out ? " ws-out" : ""
                         }${d === today ? " ws-today" : ""}${today && d < today ? " ws-past" : ""}`}
                         title={
-                          sits
-                            ? `${p.name} has a game but sits - see Bench for why`
+                          capped
+                            ? `${p.name} is outside the 13 active spots this week (lowest value on a roster of more than 13), so his games don't count`
+                            : sits
+                            ? preview
+                              ? `${p.name} has a game but sits: more players than starting spots that day`
+                              : `${p.name} has a game but sits - see Bench for why`
                             : out
                               ? `${p.name} is ${code || "out"} or in an IR slot that day`
                               : undefined
@@ -208,7 +239,8 @@ export default function WeekSchedule({
                       </td>
                     );
                   })}
-                  <td className="num">{n}</td>
+                  <td className="num">{glReady ? n : "—"}</td>
+                  {side.xGames && <td className="num">{(side.xGames.get(p.name) ?? 0).toFixed(2)}</td>}
                 </tr>
               );
             })}
@@ -227,7 +259,16 @@ export default function WeekSchedule({
                   {count}/{slots}
                 </td>
               ))}
-              <td />
+              <td className="num ws-count">
+                {glReady ? grid.shown.reduce((a, p) => a + grid.future.filter((d) => grid.canPlay(p, d)).length, 0) : "—"}
+              </td>
+              {side.xGames && (
+                <td className="num ws-count">
+                  {/* Over the rows shown, so the total is the column's sum (2026-12-06 review:
+                      summing the map counted a player the live roster no longer lists). */}
+                  {grid.shown.reduce((a, p) => a + (side.xGames!.get(p.name) ?? 0), 0).toFixed(2)}
+                </td>
+              )}
             </tr>
           </tfoot>
         </table>

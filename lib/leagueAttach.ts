@@ -20,8 +20,26 @@ export function normaliseLeague(raw: LeagueData, avail: AvailabilityData | null)
     freeAgents: raw.freeAgents ?? [],
     seasonData: raw.seasonData ?? {},
     availability: availabilityRows(avail),
+    availabilityAhead: aheadRows(avail),
+    availabilityReturn: returnDates(avail),
     eligibility: rosteredEligibility(raw),
   };
+}
+
+/** Future weeks' chances per player (AvailabilityPlayer.ahead). */
+export function aheadRows(data: AvailabilityData | null): LeagueData["availabilityAhead"] {
+  if (!data) return undefined;
+  const out: Record<string, Array<[string, number]>> = {};
+  for (const p of data.players) if (p.ahead?.length) out[p.name] = p.ahead;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** Expected return dates by player name, or undefined when there are none. */
+export function returnDates(data: AvailabilityData | null): LeagueData["availabilityReturn"] {
+  if (!data) return undefined;
+  const out: Record<string, string> = {};
+  for (const p of data.players) if (p.expectedReturn) out[p.name] = p.expectedReturn;
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** Rostered players' eligible slots (see LeagueData.eligibility). */

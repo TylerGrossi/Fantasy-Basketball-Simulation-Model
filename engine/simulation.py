@@ -29,6 +29,7 @@ from data import (
     add_games_in_week,
     blend_season_last30,
     get_team_schedule,
+    get_team_schedule_bundle,
     get_team_schedule_game_labels,
     is_player_injured,
     filter_schedule_for_roster_player_injury,
@@ -2921,6 +2922,10 @@ def season_inputs(league, league_stats, year, injury_data, blend_weight,
         })
 
     nba_week_days = {}
+    # The future-week preview's schedule grid (owner, 2026-12-06): each week's dates and
+    # every NBA team's games with opponent labels, the same shape as the export's
+    # `weekSchedule` for the current week. Same cached schedule call as the offsets.
+    week_schedules = {}
     abbrevs = sorted({p["nbaTeam"] for t in teams for p in t["players"] if p["nbaTeam"]}
                      | {a for a in extra_abbrevs if a})
     for w in weeks:
@@ -2928,12 +2933,17 @@ def season_inputs(league, league_stats, year, injury_data, blend_weight,
         if start is None:
             continue
         nba_week_days[str(w)] = {}
+        labelled = {}
         for ab in abbrevs:
             try:
-                offs = sorted((g - start).days for g in get_team_schedule(ab) if start <= g <= end)
+                dates, labels = get_team_schedule_bundle(ab)
+                in_week = [g for g in dates if start <= g <= end]
+                offs = sorted((g - start).days for g in in_week)
+                labelled[ab] = {g.isoformat(): (labels.get(g) or "GAME") for g in in_week}
             except Exception:
                 offs = []
             nba_week_days[str(w)][ab] = offs
+        week_schedules[str(w)] = {"start": start.isoformat(), "end": end.isoformat(), "teams": labelled}
 
     return {
         "currentWeek": int(current_week),
@@ -2945,5 +2955,6 @@ def season_inputs(league, league_stats, year, injury_data, blend_weight,
         "teams": teams,
         "schedule": [{"period": int(w), "pairs": [list(p) for p in sched[w]]} for w in remaining],
         "nbaWeekDays": nba_week_days,
+        "weekSchedules": week_schedules,
         "bracket": _bracket_state(league, league_stats, current_week, rs, playoff_teams, weeks_per_round),
     }

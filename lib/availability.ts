@@ -51,6 +51,12 @@ export interface AvailabilityPlayer {
   note?: string;
   /** How often he played when listed with this same status before (null: never listed). */
   record: { listed: number; played: number } | null;
+  /**
+   * Every FUTURE regular-season week's games, [ISO date, chance] (owner, 2026-12-06): the
+   * same look-ahead chained on from this week (back-to-backs, his rest habit, his usual
+   * rate, ESPN's return date). The future-week pages' xGL and projections read it.
+   */
+  ahead?: Array<[string, number]>;
 }
 
 export interface AvailabilityData {

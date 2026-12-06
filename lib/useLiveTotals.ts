@@ -69,6 +69,9 @@ export interface LiveGame {
   away: StatVector;
   homePlayedToday: string[];
   awayPlayedToday: string[];
+  /** Games played so far this matchup (ESPN GP). Absent from older deploys of the route. */
+  homeGp?: number | null;
+  awayGp?: number | null;
 }
 
 /**

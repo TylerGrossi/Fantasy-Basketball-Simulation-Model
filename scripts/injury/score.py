@@ -281,6 +281,107 @@ def encode_cats(bundle: dict, X: pd.DataFrame) -> pd.DataFrame:
     return X
 
 
+def score_ahead(ahead: dict, league: dict, pool: list[dict], recs: dict, G: pd.DataFrame,
+                espn: dict, status_of: dict, cleared: set, today: dt.date) -> dict[str, list]:
+    """Every FUTURE regular-season week's games, [date, chance] per player (owner,
+    2026-12-06: "if the 76ers play a back-to-back we know Embiid sits one of them").
+
+    The same look-ahead and the same chain as this week, carried on from it: each player's
+    missed-streak distribution runs through this week's games (their final chances, so a
+    report line or an ESPN zero counts) and on through every later game. So a back-to-back
+    second night, his rest habit and his usual availability rate are all in each number,
+    and an injured player's odds keep rising as he recovers. ESPN Out with an expected
+    return (not cleared by the report): 0 before that date, a clean streak from it.
+
+    Vectorised over players, one game index at a time: the per-player loop above would
+    take minutes over a season. Caveat: the look-ahead was tested one game ahead (its
+    README), so weeks out it is a guide to his usual rate more than a sharp call."""
+    si = (league.get("seasonData") or {}).get("seasonInputs") or {}
+    cur = int(si.get("currentWeek") or 0)
+    rs = int(si.get("regularSeasonWeeks") or 0)
+    weeks = {int(w): s for w, s in (si.get("weekSchedules") or {}).items() if cur < int(w) <= rs}
+    if not weeks:
+        return {}
+    cur_sched = (league.get("weekSchedule") or {}).get("teams", {})
+    # Every team's game dates, this week and ahead (back-to-backs across a week boundary).
+    team_dates: dict[str, set] = {}
+    for teams in [cur_sched] + [s["teams"] for s in weeks.values()]:
+        for ab, games in teams.items():
+            team_dates.setdefault(ab, set()).update(games)
+
+    by_name = {n: g.sort_values("date") for n, g in G.groupby("name")} if len(G) else {}
+    seqs: dict[str, list] = {}
+    n_this: dict[str, int] = {}
+    for pl in pool:
+        name, ab = pl["name"], pl["nbaTeam"]
+        rec = recs[name]
+        dates = team_dates.get(ab, set())
+        ret = None
+        if (status_of.get(name) in OUT_STATUSES and name not in cleared
+                and (not espn or key(name) in espn)):
+            ret = (espn.get(key(name)) or {}).get("return")
+        seq = []
+        g = by_name.get(name)
+        if g is not None:
+            for r in g.itertuples():  # this week: replay its final chances
+                seq.append({"force": float(r.p)})
+        n_this[name] = len(seq)
+        back = False
+        for w in sorted(weeks):
+            for d, opp in sorted(weeks[w]["teams"].get(ab, {}).items()):
+                prev = (dt.date.fromisoformat(d) - dt.timedelta(days=1)).isoformat()
+                b2b = int(prev in dates)
+                # His first game on or after ESPN's return date starts a clean streak: the
+                # look-ahead only sees "missed N in a row" (5% for Leonard on the day ESPN
+                # has him back, 93% at streak 0); the date is what it cannot know.
+                reset = bool(ret) and d >= ret and not back
+                back = back or reset
+                seq.append({
+                    "date": d,
+                    "reset": reset,
+                    "force": 0.0 if ret and d < ret else None,
+                    "x": {"b2b": b2b, "rest_gap": rec["rest_gap"], "b2b_rest": b2b * rec["rest_gap"],
+                          "avail_rate": rec["avail_rate"], "min_avg10": rec["min_avg10"],
+                          "home": int(not str(opp).startswith("@")), "month": int(d[5:7])},
+                })
+        if len(seq) > n_this[name]:
+            seqs[name] = seq
+
+    dists = {n: {int(recs[n]["streak"]): 1.0} for n in seqs}
+    out: dict[str, list] = {n: [] for n in seqs}
+    for k in range(max((len(s) for s in seqs.values()), default=0)):
+        for n, s in seqs.items():
+            if k < len(s) and s[k].get("reset"):
+                dists[n] = {0: 1.0}
+        batch, meta = [], []
+        for n, s in seqs.items():
+            if k < len(s) and s[k]["force"] is None:
+                for st in dists[n]:
+                    batch.append({**s[k]["x"], "missed_streak": st})
+                    meta.append((n, st))
+        preds = {}
+        if batch:
+            for m, p in zip(meta, predict(ahead, pd.DataFrame(batch))):
+                preds[m] = float(p)
+        for n, s in seqs.items():
+            if k >= len(s):
+                continue
+            row, d = s[k], dists[n]
+            ps = {st: row["force"] if row["force"] is not None else preds[(n, st)] for st in d}
+            if k >= n_this[n]:
+                out[n].append([row["date"], round(sum(d[st] * ps[st] for st in d), 3)])
+            nxt: dict[int, float] = {}
+            for st, wgt in d.items():
+                if wgt < 1e-6:
+                    continue
+                nxt[0] = nxt.get(0, 0.0) + wgt * ps[st]
+                t = min(st + 1, 30)
+                nxt[t] = nxt.get(t, 0.0) + wgt * (1 - ps[st])
+            dists[n] = nxt
+    print(f"  ahead: {len(out)} players, weeks {min(weeks)}-{max(weeks)}", flush=True)
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--league", default=str(ROOT / "public" / "data" / "league.json"))
@@ -432,6 +533,8 @@ def main() -> None:
             if j < len(g) - allowed:
                 G.at[idx, "p"] = 0.0
 
+    ahead_rows = score_ahead(ahead, league, pool, recs, G, espn, status_of, cleared, today)
+
     players = []
     by_name = {n: g for n, g in G.groupby("name")} if len(G) else {}
     for pl in pool:
@@ -512,6 +615,8 @@ def main() -> None:
             "expectedReturn": (espn.get(k) or {}).get("return"),
             # ESPN's note ("expected to miss four weeks"), for the agent; "" when none.
             "note": (espn.get(k) or {}).get("note", "") if (is_out or status) else "",
+            # Future weeks' games (score_ahead), [date, chance]; the future-week pages.
+            "ahead": ahead_rows.get(pl["name"], []),
         })
 
     # "2018-19 to 2026-27": the season the cutoff falls in (October starts a season).

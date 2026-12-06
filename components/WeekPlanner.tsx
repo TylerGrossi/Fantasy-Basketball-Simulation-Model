@@ -387,6 +387,7 @@ export default function WeekPlanner({
         <td className="ws-player">
           <PlayerLink name={r.name} />
           {code && <span className={`ws-st ${sev}`}> {code}</span>}
+          {code && r.statusNote && <span className="ws-st-exp" title="Expected status for this week: today's ESPN status against his expected return date"> {r.statusNote}</span>}
           {addM && (
             <span className={`pl-chip pl-c${colorOf(addM.id)}`}>
               #{moveNo.get(addM.id)} {isAdd(addM) ? "added" : "activated"}{" "}

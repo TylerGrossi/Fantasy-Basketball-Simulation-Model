@@ -18,6 +18,8 @@ export default function RosterView({
   oppName,
   youLineup,
   oppLineup,
+  youXgl,
+  oppXgl,
 }: {
   league: LeagueData;
   you: TeamSide;
@@ -27,6 +29,9 @@ export default function RosterView({
   /** Today's ESPN lineup per side (lib/lineupOrder.ts); empty = no live slots yet. */
   youLineup?: LineupOrder;
   oppLineup?: LineupOrder;
+  /** Name -> xGL (components/LiveRosters.tsx useXgl); absent = no column. */
+  youXgl?: Map<string, number>;
+  oppXgl?: Map<string, number>;
 }) {
   const injured = [
     ...you.players.filter((p) => p.injured).map((p) => ({ p, team: youName })),
@@ -36,9 +41,9 @@ export default function RosterView({
   return (
     <>
       <h2>{youName}</h2>
-      <RosterTable league={league} players={you.players} lineup={youLineup} />
+      <RosterTable league={league} players={you.players} lineup={youLineup} xgl={youXgl} />
       <h2>{oppName}</h2>
-      <RosterTable league={league} players={opp.players} lineup={oppLineup} />
+      <RosterTable league={league} players={opp.players} lineup={oppLineup} xgl={oppXgl} />
 
       <h2>Injuries</h2>
       {injured.length === 0 ? (
@@ -59,7 +64,10 @@ export default function RosterView({
                 <tr key={`${team}-${p.name}`}>
                   <td><PlayerLink name={p.name} /></td>
                   <td>{team}</td>
-                  <td>{statusText(p.status || "OUT")}</td>
+                  <td>
+                    {statusText(p.status || "OUT")}
+                    {p.statusNote && <span className="ws-st-exp" title="Expected status for this week: today's ESPN status against his expected return date"> {p.statusNote}</span>}
+                  </td>
                   <GamesLeftCell player={p} />
                 </tr>
               ))}
@@ -75,10 +83,12 @@ function RosterTable({
   league,
   players,
   lineup = new Map(),
+  xgl,
 }: {
   league: LeagueData;
   players: PlayerRow[];
   lineup?: LineupOrder;
+  xgl?: Map<string, number>;
 }) {
   const cols = SHOWN.filter((s) => league.stats.includes(s));
   // Today's ESPN lineup, PG first and IR last; before live slots arrive (or for anyone
@@ -99,6 +109,11 @@ function RosterTable({
             <th>Player</th>
             <th>NBA</th>
             <th className="num">GL</th>
+            {xgl && (
+              <th className="num" title="Expected counted games still to play: starts after crowded-day sits, times Will They Play, plus bench fill">
+                xGL
+              </th>
+            )}
             {/* Value, all 15 categories (the same number that decides who sits on a crowded day). */}
             <th className="num" title="Value over all 15 league categories: standard deviations above a replacement-level player">
               Value
@@ -118,6 +133,7 @@ function RosterTable({
               <td><PlayerLink name={p.name} /></td>
               <td>{p.nbaTeam}</td>
               <GamesLeftCell player={p} />
+              {xgl && <td className="num">{(xgl.get(p.name) ?? 0).toFixed(2)}</td>}
               <td
                 className="num"
                 style={{
@@ -131,7 +147,10 @@ function RosterTable({
                   {p.avg[league.stats.indexOf(c)].toFixed(1)}
                 </td>
               ))}
-              <td>{statusText(p.status)}</td>
+              <td>
+                {statusText(p.status)}
+                {p.status && p.statusNote && <span className="ws-st-exp" title="Expected status for this week: today's ESPN status against his expected return date"> {p.statusNote}</span>}
+              </td>
             </tr>
           ))}
         </tbody>

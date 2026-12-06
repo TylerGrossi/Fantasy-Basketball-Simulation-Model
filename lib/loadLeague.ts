@@ -357,6 +357,9 @@ export function trimLeague(
   return {
     ...league,
     matchups,
+    // Server-only (buildFutureWeek): ~250 KB the client never reads.
+    availabilityAhead: undefined,
+    availabilityReturn: undefined,
     freeAgents: keep.freeAgents ? league.freeAgents : [],
     periodResults: keep.periodResults ? league.periodResults : [],
     seasonData: {

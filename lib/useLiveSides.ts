@@ -87,5 +87,5 @@ export function useLiveWin(
     () => winProbability(league, you, opp, live.you, live.opp),
     [league, you, opp, live.you, live.opp]
   );
-  return { live, outcome };
+  return { live, outcome, you, opp };
 }

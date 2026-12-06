@@ -11,9 +11,12 @@ import { countedGames, type SeasonInputs, type SeasonPlayer } from "@/lib/season
  * - A FUTURE week is a projection by the season engine's own rule (`countedGames`:
  *   13 active by value, 10 starters a day, injury-aware game days), so it is the same
  *   games the projected scores and win % on that row were built from.
- * - The CURRENT week is the games banked so far plus the projected games on the days
- *   after the export's day. Both halves come from the same export run, so they never
- *   overlap or leave a gap.
+ * - The CURRENT week follows Current Matchup (owner, 2026-12-06): games played so far plus
+ *   Current Matchup's games LEFT, where today's games stay "left" until they are played.
+ *   Live on the page (components/ScheduleLiveWeek.tsx: ESPN's live per-player GP + the
+ *   gauge's live games left); here, the export's snapshot of the same two numbers, for
+ *   the first paint. (Replaced an 18:00 ET cut-off guess that dropped tonight's games
+ *   from the 7, 9 and 11 PM exports.)
  */
 export interface WeekGames {
   mine: number | null;
@@ -26,18 +29,6 @@ export interface WeekGames {
 
 const sumGp = (lines: Array<{ gp: number }> | undefined) =>
   lines ? lines.reduce((s, l) => s + (Number(l.gp) || 0), 0) : null;
-
-/** The export's calendar date in Eastern time, "YYYY-MM-DD". */
-function easternDate(iso: string): string | null {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/New_York",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
-}
 
 export function weekGames(
   league: LeagueData,
@@ -90,14 +81,15 @@ export function weekGames(
     return res;
   };
 
-  // Day index of the export within the current week (0 = the week's first day).
-  let exportDay: number | null = null;
-  const start = league.weekSchedule?.start;
-  const exported = box?.generatedAt ? easternDate(box.generatedAt) : null;
-  if (start && exported) {
-    exportDay = Math.round(
-      (Date.parse(`${exported}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86_400_000
-    );
+  // The current week's games LEFT per team, Current Matchup's count at the export: each
+  // side's `gamesLeft` (today's games still to play until they are played - the export's
+  // window starts today). The live page replaces this (ScheduleLiveWeek); this is its
+  // first paint / no-live fallback, the same snapshot Current Matchup falls back to.
+  const exportLeft = new Map<number, number>();
+  for (const m of league.matchups) {
+    for (const [id, side] of [[m.homeId, m.home], [m.awayId, m.away]] as const) {
+      exportLeft.set(id, side.players.reduce((a, p) => a + (p.gamesLeft || 0), 0));
+    }
   }
 
   const mean = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
@@ -122,16 +114,14 @@ export function weekGames(
     }
 
     if (isCurrent) {
-      // Banked so far + what is left after the export's day. Without a usable export day
-      // the remaining half can't be placed, so show the banked games alone.
-      const rest = exportDay != null && exportDay >= 0 ? projected([period], exportDay) : new Map<number, number>();
+      // Played so far (the box scores) + left (Current Matchup's games left).
       const ids = inputs!.teams.map((t) => t.id);
-      const total = (id: number) => (sumGp(banked?.[String(id)]) ?? 0) + (rest.get(id) ?? 0);
+      const total = (id: number) => Math.round((sumGp(banked?.[String(id)]) ?? 0) + (exportLeft.get(id) ?? 0));
       out.set(period, {
         mine: total(teamId),
         opp: opp == null ? null : total(opp),
         avg: mean(ids.map(total)),
-        proj: rest.size > 0,
+        proj: exportLeft.size > 0,
       });
       continue;
     }

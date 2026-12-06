@@ -22,11 +22,13 @@ export default function MatchupDeck({
   schedule,
   roster,
 }: {
-  box: ReactNode;
+  /** Omitted on a future week (owner, 2026-12-06): no box score yet, so no tab. */
+  box?: ReactNode;
   schedule: ReactNode;
   roster: ReactNode;
 }) {
-  const [tab, setTab] = useState<TabKey>("box");
+  const tabs = TABS.filter((t) => t.key !== "box" || box !== undefined);
+  const [tab, setTab] = useState<TabKey>(tabs[0].key);
 
   useEffect(() => {
     const fromHash = () => {
@@ -47,7 +49,7 @@ export default function MatchupDeck({
       <span id="schedule" className="md-anchor" aria-hidden="true" />
       <span id="roster" className="md-anchor" aria-hidden="true" />
       <div className="md-tabs" role="tablist" aria-label="Matchup detail">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
@@ -60,7 +62,7 @@ export default function MatchupDeck({
           </button>
         ))}
       </div>
-      {TABS.map((t) => (
+      {tabs.map((t) => (
         <div key={t.key} role="tabpanel" hidden={tab !== t.key} className="md-panel">
           {panels[t.key]}
         </div>

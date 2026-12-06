@@ -166,6 +166,12 @@ function boxLines(side: any, meta: StatMeta) {
   });
 }
 
+/** A side's games played so far this matchup: the sum of its live box lines' GP. */
+function gpTotal(side: any, meta: StatMeta): number | null {
+  if (!side?.rosterForMatchupPeriod?.entries) return null;
+  return boxLines(side, meta).reduce((a, l) => a + l.gp, 0);
+}
+
 /** ESPN lineup slots that do not count toward the matchup: bench and IR. */
 const NON_COUNTING_SLOTS = new Set([12, 13]);
 
@@ -453,6 +459,10 @@ export async function liveMatchup(period: number, teamId: number): Promise<LiveM
               ),
               homePlayedToday: playedToday(m?.home),
               awayPlayedToday: playedToday(m?.away),
+              // Games played so far this matchup (ESPN's GP over the counted lines), for
+              // Schedule's current-week GP columns; null when ESPN sent no roster.
+              homeGp: gpTotal(m?.home, meta),
+              awayGp: gpTotal(m?.away, meta),
             })),
           youPlayedToday: playedToday(myside),
           oppPlayedToday: playedToday(theirs),

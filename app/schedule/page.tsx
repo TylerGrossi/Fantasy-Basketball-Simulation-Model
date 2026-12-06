@@ -6,6 +6,8 @@ import ScheduleLiveWeek from "@/components/ScheduleLiveWeek";
 import { liveSeed } from "@/lib/liveMatchup";
 import { weeklyAllPlay } from "@/lib/history";
 import { periodLabel, winPctText } from "@/lib/league";
+import { futureWeekOutcome } from "@/lib/futureWeek";
+import { etDate } from "@/lib/dates";
 
 /**
  * Your season, matchup by matchup — what happened, and what would have happened against
@@ -77,20 +79,33 @@ export default async function Page() {
   };
 
   /**
-   * The projection for every week without a result: the MOST LIKELY category score
-   * (whole categories, ties left out — owner, 2026-10-20) and the chance of winning the
-   * matchup.
+   * The projection for every week without a result: the EXPECTED category score
+   * ("7.0-8.0", no tag - owner, 2026-12-06, in place of the modal "proj 12-3") and the
+   * chance of winning the matchup.
    *
-   * The CURRENT week is LIVE (ScheduleLiveWeek): the same win probability Current
-   * Matchup, League Home and Game Day show, to the decimal. Every later week comes from
-   * the playoff model's simulated seasons (`projWeeks`), the same weeks the playoff odds
-   * are built from. A missing source (an older export) leaves the row showing dashes.
+   * A week's win % is ALWAYS the week model (owner, 2026-12-06: "when we are showing a
+   * week % to win they should always follow the week model even if its in the future").
+   * The CURRENT week is live (ScheduleLiveWeek), the number Current Matchup shows. Every
+   * later regular-season week is futureWeekOutcome: that week's preview gauge, so this
+   * row and /scoreboard?period=N print the same number. NOT the season engine's
+   * `projWeeks`: that model plays every counted game and adds the season strength shift,
+   * and stays the source of the playoff, seed and title odds only. Playoff rounds (no
+   * matchup yet) show dashes.
    */
-  const projOf = new Map<number, { score: string; win: number }>();
-  const odds = league.seasonData?.playoffOdds?.find((o) => o.teamId === me.id);
-  for (const [period, p] of Object.entries(odds?.projWeeks ?? {})) {
-    const [pw, pl] = p.score;
-    projOf.set(Number(period), { score: `${Math.round(pw)}-${Math.round(pl)}`, win: p.win });
+  const projOf = new Map<number, { score: string; tag: string; win: number }>();
+  const today = etDate();
+  if (!league.seasonOver) {
+    for (const r of rows) {
+      if (r.result || r.period <= league.period) continue;
+      const o = futureWeekOutcome(league, me.id, r.period, today);
+      if (!o) continue;
+      const C = league.categories.length;
+      projOf.set(r.period, {
+        score: `${o.expectedCats.toFixed(1)}-${(C - o.expectedCats).toFixed(1)}`,
+        tag: "",
+        win: o.win,
+      });
+    }
   }
   const live = league.seasonOver
     ? undefined
@@ -273,7 +288,12 @@ export default async function Page() {
                 {/* A finished week shows what happened; an unfinished one shows the
                     projection, muted and marked "proj" so it never reads as a result. */}
                 {isLiveWeek(r) ? (
-                  <ScheduleLiveWeek {...liveWeek!} variant="cells" />
+                  <ScheduleLiveWeek
+                    {...liveWeek!}
+                    variant="cells"
+                    allMatchups={league.matchups}
+                    games={games.get(r.period)}
+                  />
                 ) : r.result || !projOf.has(r.period) ? (
                   <>
                     <td className="num">{r.score || "—"}</td>
@@ -282,7 +302,9 @@ export default async function Page() {
                 ) : (
                   <>
                     <td className="num sched-proj">
-                      <span className="sched-proj-tag">proj</span>
+                      {projOf.get(r.period)!.tag && (
+                        <span className="sched-proj-tag">{projOf.get(r.period)!.tag}</span>
+                      )}
                       {projOf.get(r.period)!.score}
                     </td>
                     <td
@@ -297,7 +319,8 @@ export default async function Page() {
                     </td>
                   </>
                 )}
-                <ScheduleGames g={games.get(r.period)} />
+                {/* The live week's GP cells come from ScheduleLiveWeek (live, Current Matchup's count). */}
+                {!isLiveWeek(r) && <ScheduleGames g={games.get(r.period)} />}
                 <ScheduleAllPlay week={byPeriod.get(r.period)} />
               </tr>
             ))}

@@ -107,6 +107,8 @@ export interface PlanRow {
   nbaTeam: string;
   value: number;
   status: string;
+  /** A future week's expected-status note (PlayerRow.statusNote). */
+  statusNote?: string;
   /** True for a pickup from the plan. */
   added: boolean;
   /** True for a player in the IR slot (active only once an activate move lands). */
@@ -144,6 +146,7 @@ interface Seat {
   avg: number[];
   rank: number;
   status: string;
+  statusNote?: string;
   days: Set<string>;
   from: string | null;
   until: string | null;
@@ -178,6 +181,7 @@ export function preparePlan(ctx: PlanContext): PreparedPlan {
     avg: p.avg,
     rank: rankOf(p.value, p.avg, ptsIdx),
     status: p.status,
+    statusNote: p.statusNote,
     days: rosterDays(p, window),
     from: ir.has(p.name) ? INACTIVE : null,
     until: null,
@@ -335,6 +339,7 @@ export function evaluatePlan(prep: PreparedPlan, moves: PlannedMove[]): PlanEval
     nbaTeam: s.nbaTeam,
     value: s.rank,
     status: s.status,
+    statusNote: s.statusNote,
     added: s.added,
     ir: s.ir,
     from: s.from,
