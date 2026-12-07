@@ -779,7 +779,8 @@ colorblind separation — keep that in mind if you re-hue them.
 **Winter (December only, owner 2026-12-06, after Puck Engine's).** One line of script in
 `app/layout.tsx` sets `data-holiday="winter"` on `<html>` in December, or with `?winter=1` to
 preview it. globals.css "WINTER" then swaps in the winter logo: the owner's image-generated
-ball in a Santa hat, cut out and cropped to `public/logo-mark-winter.png`, drawn over the
+ball in a Santa hat with Christmas lights strung along the trend line (artwork replaced
+2026-12-07), cut out and cropped to `public/logo-mark-winter.png`, drawn over the
 plain mark (kept as a hidden placeholder) so the ball sits exactly where it normally does.
 Tried and dropped: a CSS snow cap and a CSS-drawn hat ("doesn't look professional"), and
 snowfall behind the header ("distracting"). Don't add snow back.
