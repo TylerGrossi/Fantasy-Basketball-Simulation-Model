@@ -9240,12 +9240,12 @@ table.sheet.st-table .sort-caret:not(.on) { display: none; }
    Mobile has no header (bottom bar only), so it stays plain.
    ============================================================================ */
 /* The winter logo (owner, 2026-12-06; artwork replaced 2026-12-07): the owner's
-   image-generated mark, the ball in a Santa hat (tipped right) with a string of Christmas
-   lights for the trend line, cut out to transparent and cropped (public/logo-mark-winter.png,
+   image-generated mark, the ball in a Santa hat (tipped LEFT, matching the December
+   favicon and home-screen icons) with a string of Christmas lights for the trend line, cut out to transparent and cropped (public/logo-mark-winter.png,
    3x for retina). It replaces the plain mark without moving anything: .nav-mark keeps its box
    (visibility, not display) and this sits over it, sized and offset so the BALL lands
    exactly where the plain one is (both measured from the navy ring: the plain ball fills
-   its 38px box; the hat overhangs 7.6px up and 6.2px right, inside the header's ~12px of
+   its 38px box; the hat overhangs 8.1px up and 5.5px left, inside the header's ~12px of
    spare height). Background, not an <img>, so the file is only fetched in December. */
 :root[data-holiday="winter"] .nav-mark {
   visibility: hidden;
@@ -9256,10 +9256,10 @@ table.sheet.st-table .sort-caret:not(.on) { display: none; }
 :root[data-holiday="winter"] .nav-brand::before {
   content: "";
   position: absolute;
-  left: 0;
-  top: calc(50% - 19px - 7.6px);
-  width: 44.2px;
-  height: 45.65px;
+  left: -5.54px;
+  top: calc(50% - 19px - 8.13px);
+  width: 43.54px;
+  height: 46.18px;
   pointer-events: none;
   background: url("/logo-mark-winter.png") no-repeat 0 0 / 100% 100%;
 }
