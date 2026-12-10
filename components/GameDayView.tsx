@@ -17,6 +17,7 @@ import { nightImpact } from "@/lib/gamedayImpact";
 import { liveRoster } from "@/lib/liveAdjust";
 import { playerStatus } from "@/lib/playerPool";
 import { useProjectedSides } from "@/lib/useLiveSides";
+import { etDate } from "@/lib/dates";
 import { useLiveTotals, type TodayLine } from "@/lib/useLiveTotals";
 import PlayerLink from "./PlayerLink";
 import StatusBadge from "./StatusBadge";
@@ -121,6 +122,52 @@ function useGameDay(ids: number[], games: string[], enabled: boolean) {
     };
   }, [key, picked, enabled]);
   return { data, error };
+}
+
+/* ------------------------------------------------- lineup for a future slate */
+
+const LINEUP_MS = 120_000;
+
+/**
+ * Lineup slots for the day on screen when it is AHEAD of today (owner, 2026-12-09). On a
+ * day with no games ESPN's scoreboard shows the next slate, but the fantasy feed's slots
+ * are today's, so a player benched today and starting tomorrow was tagged "Bench".
+ * Returns player id (and name, for a pickup with no id) -> lineupSlotId, or null when the
+ * slate is today's or the read failed (today's slots then stand).
+ */
+function useAheadSlots(day: string | null, teams: number[], enabled: boolean) {
+  const [slots, setSlots] = useState<Map<string, number> | null>(null);
+  const key = teams.join(",");
+  useEffect(() => {
+    setSlots(null);
+    if (!enabled || !day) return;
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch(`/api/lineup?day=${day}&teams=${key}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(String(res.status));
+        const d = (await res.json()) as {
+          slots: Record<string, { playerId: number; name: string; slot: number }[]>;
+        };
+        const m = new Map<string, number>();
+        for (const list of Object.values(d.slots ?? {}))
+          for (const e of list) {
+            if (e.playerId) m.set(String(e.playerId), e.slot);
+            if (e.name) m.set(e.name, e.slot);
+          }
+        if (alive) setSlots(m);
+      } catch {
+        // Keep the last good read; with none, today's slots stand.
+      }
+    };
+    void load();
+    const t = setInterval(load, LINEUP_MS);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [day, key, enabled]);
+  return slots;
 }
 
 /* ------------------------------------------------------------------- helpers */
@@ -238,6 +285,9 @@ export default function GameDayView(props: Props) {
     [youRaw, oppRaw, ids]
   );
   const { data: gd, error: gdError } = useGameDay(trackedIds, focus, live);
+  // The slate's day when it is ahead of today (an off day shows the next one).
+  const aheadDay = gd?.day && gd.day > etDate() ? gd.day : null;
+  const aheadSlots = useAheadSlots(aheadDay, [teamId, oppId], live);
   const inFocus = (gameId: string | undefined) =>
     focus.length === 0 || (gameId != null && focus.includes(gameId));
   const games = useMemo(() => gd?.games ?? [], [gd]);
@@ -309,6 +359,9 @@ export default function GameDayView(props: Props) {
         // A pickup since the export has no id there; ESPN's roster line carries it.
         const id = ids[row.name] ?? t?.playerId ?? undefined;
         const n = id != null ? nba.get(id) : undefined;
+        // The slate's own day's slot when it is ahead of today; otherwise today's.
+        const ahead = aheadSlots?.get(id != null ? String(id) : row.name) ?? aheadSlots?.get(row.name);
+        const slot = ahead ?? t?.slot;
         // Whichever line is further into the game. ESPN's fantasy feed lags the NBA box by
         // minutes, not a poll: preferring it outright showed a 21-point line next to a GS
         // scored from the NBA box's 32 (owner, 2026-10-23). Ties go to the fantasy line.
@@ -323,8 +376,8 @@ export default function GameDayView(props: Props) {
           row,
           id,
           game: gameOf.get(row.nbaTeam),
-          counted: t ? t.counted : true,
-          ir: t?.slot === 13,
+          counted: ahead != null ? ahead !== 12 && ahead !== 13 : t ? t.counted : true,
+          ir: slot === 13,
           line,
           min: fantasy ? t.min : (n?.min ?? 0),
           onCourt: n?.onCourt ?? false,
@@ -335,7 +388,7 @@ export default function GameDayView(props: Props) {
       you: build("you", youSide.players, totals.youToday),
       opp: build("opp", oppSide.players, totals.oppToday),
     };
-  }, [games, gd, ids, league.stats, youSide, oppSide, totals.youToday, totals.oppToday]);
+  }, [games, gd, ids, league.stats, youSide, oppSide, totals.youToday, totals.oppToday, aheadSlots]);
 
   /* ---- every player tonight: the NBA box, with your matchup's players merged in ---- */
   const box = useMemo(() => {
