@@ -7,6 +7,7 @@ import type { ConsistencyPool } from "./espnLive";
 import type { AvailabilityData } from "./availability";
 import { resolveTeam } from "./team";
 import { normaliseLeague } from "./leagueAttach";
+import { liveAvailability } from "./liveAvailability";
 
 /**
  * Parsed data files, kept for the life of the server process.
@@ -195,12 +196,36 @@ export async function loadGameSpread(): Promise<GameSpread | null> {
  * the page then says so rather than showing anything made up.
  */
 export async function loadAvailability(): Promise<AvailabilityData | null> {
+  let raw: AvailabilityData;
   try {
-    return await readJson<AvailabilityData>(dataFile("availability.json"));
+    raw = await readJson<AvailabilityData>(dataFile("availability.json"));
   } catch {
     return null;
   }
+  // Next games that are final since the export, resolved from the NBA's box scores
+  // (lib/liveAvailability.ts). Shared by the layout's and the page's calls in one request.
+  const key = `${raw.generatedAt}|${Math.floor(Date.now() / LIVE_AVAIL_TTL)}`;
+  if (liveAvail?.key !== key) {
+    const value = (async () => {
+      const league = await readJson<LeagueData>(dataFile("league.json")).catch(() => null);
+      const ids = new Map<string, string>();
+      for (const p of league?.seasonData?.playerPool ?? []) {
+        if (p.playerId != null) ids.set(p.name, String(p.playerId));
+      }
+      // ESPN slow: the export's numbers after 3 s rather than a stalled page.
+      const fallback = new Promise<AvailabilityData>((resolve) =>
+        setTimeout(() => resolve(liveAvailability(raw, new Map(), new Date(0))), 3000)
+      );
+      return Promise.race([liveAvailability(raw, ids), fallback]);
+    })().catch(() => liveAvailability(raw, new Map(), new Date(0))); // new Date(0): strips the branches only
+    liveAvail = { key, value };
+  }
+  return liveAvail.value;
 }
+
+/** How long one live read of the box scores is reused across requests. */
+const LIVE_AVAIL_TTL = 60_000;
+let liveAvail: { key: string; value: Promise<AvailabilityData> } | null = null;
 
 /** One team's week-0 power ranking (see loadWeek0). */
 export interface Week0Rank {

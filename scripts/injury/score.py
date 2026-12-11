@@ -382,6 +382,71 @@ def score_ahead(ahead: dict, league: dict, pool: list[dict], recs: dict, G: pd.D
     return out
 
 
+def chain_week(G: pd.DataFrame, ahead: dict) -> None:
+    """Chain each player's week game by game, in place (see main: GAME BY GAME). The start
+    is his first row's `missed_streak`; a report-covered game keeps the report's number."""
+    if not len(G):
+        return
+    for _name, g in G.groupby("name"):
+        idx = list(g.sort_values("date").index)
+        dist = {int(G.at[idx[0], "missed_streak"]): 1.0}
+        for i in idx:
+            streaks = sorted(dist)
+            if G.at[i, "source"] == "report":
+                p_s = {s: float(G.at[i, "p"]) for s in streaks}
+            else:
+                X = pd.DataFrame([G.loc[i]] * len(streaks)).reset_index(drop=True)
+                X["missed_streak"] = streaks
+                X["b2b_rest"] = X["b2b"] * X["rest_gap"]
+                p_s = dict(zip(streaks, predict(ahead, encode_cats(ahead, X))))
+                G.at[i, "p"] = sum(dist[s] * p_s[s] for s in streaks)
+            nxt: dict[int, float] = {}
+            for s in streaks:
+                nxt[0] = nxt.get(0, 0.0) + dist[s] * p_s[s]
+                t = min(s + 1, 30)
+                nxt[t] = nxt.get(t, 0.0) + dist[s] * (1 - p_s[s])
+            dist = nxt
+
+
+def next_game_branches(ahead: dict, league: dict, pool: list[dict], recs: dict, G: pd.DataFrame,
+                       espn: dict, status_of: dict, cleared: set, today: dt.date) -> dict[str, dict]:
+    """LIVE BETWEEN EXPORTS (owner, 2026-12-11: "everything should be as live as possible").
+    The model only learns a game's outcome from the box scores the next export pulls, up to
+    two hours later: Jaden McDaniels read 59% for Saturday on Friday morning, from a
+    Wednesday miss, though he had played Thursday. So for each player's NEXT game this
+    writes the rest of his chances both ways - he played it (streak 0) or missed it (streak
+    + 1) - and the site (lib/liveAvailability.ts) switches to the right one as soon as the
+    NBA's box score for that game is final. Same chain, same look-ahead, nothing new.
+
+    A missed next game keeps the base OUT zeros (ESPN's return date still holds); a played
+    one drops them (he is back, whatever the export's OUT says)."""
+    if not len(G):
+        return {}
+    first = G.sort_values("date").groupby("name").head(1)
+    out: dict[str, dict] = {r.name: {"date": r.date} for r in first.itertuples()}
+    for outcome in ("played", "missed"):
+        Gb = G.drop(first.index).copy()
+        start = {r.name: (0 if outcome == "played" else min(int(recs[r.name]["streak"]) + 1, 30))
+                 for r in first.itertuples()}
+        Gb["missed_streak"] = Gb["name"].map(start)
+        chain_week(Gb, ahead)
+        if outcome == "missed":
+            zero = (G.loc[Gb.index, "p"] == 0) & (Gb["source"] != "report")
+            Gb.loc[zero, "p"] = 0.0
+        recs_b = {**recs, **{n: {**recs[n], "streak": s} for n, s in start.items()}}
+        pool_b = [pl for pl in pool if pl["name"] in start]
+        cleared_b = cleared | set(start) if outcome == "played" else cleared
+        rows_ahead = score_ahead(ahead, league, pool_b, recs_b, Gb, espn, status_of, cleared_b, today)
+        by_name = {n: g for n, g in Gb.groupby("name")} if len(Gb) else {}
+        for n in start:
+            g = by_name.get(n)
+            out[n][outcome] = {
+                "week": [] if g is None else [[r.date, round(float(r.p), 3)] for r in g.sort_values("date").itertuples()],
+                "ahead": rows_ahead.get(n, []),
+            }
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--league", default=str(ROOT / "public" / "data" / "league.json"))
@@ -479,26 +544,7 @@ def main() -> None:
     # misses adds 1. P(plays game k) = sum over streaks of P(streak) x look-ahead(streak).
     # A report-covered game uses the report's number for that step. Healthy players (streak
     # 0) barely move; an injured player's odds rise through the week as he recovers.
-    if len(G):
-        for name, g in G.groupby("name"):
-            idx = list(g.sort_values("date").index)
-            dist = {int(G.at[idx[0], "missed_streak"]): 1.0}
-            for i in idx:
-                streaks = sorted(dist)
-                if G.at[i, "source"] == "report":
-                    p_s = {s: float(G.at[i, "p"]) for s in streaks}
-                else:
-                    X = pd.DataFrame([G.loc[i]] * len(streaks)).reset_index(drop=True)
-                    X["missed_streak"] = streaks
-                    X["b2b_rest"] = X["b2b"] * X["rest_gap"]
-                    p_s = dict(zip(streaks, predict(ahead, encode_cats(ahead, X))))
-                    G.at[i, "p"] = sum(dist[s] * p_s[s] for s in streaks)
-                nxt: dict[int, float] = {}
-                for s in streaks:
-                    nxt[0] = nxt.get(0, 0.0) + dist[s] * p_s[s]
-                    t = min(s + 1, 30)
-                    nxt[t] = nxt.get(t, 0.0) + dist[s] * (1 - p_s[s])
-                dist = nxt
+    chain_week(G, ahead)
 
     # ESPN OUT with no report line for the game: out until his expected return - the last
     # nbaGamesLeft of the week's games are his, the earlier ones 0.
@@ -534,6 +580,7 @@ def main() -> None:
                 G.at[idx, "p"] = 0.0
 
     ahead_rows = score_ahead(ahead, league, pool, recs, G, espn, status_of, cleared, today)
+    branches = next_game_branches(ahead, league, pool, recs, G, espn, status_of, cleared, today)
 
     players = []
     by_name = {n: g for n, g in G.groupby("name")} if len(G) else {}
@@ -617,6 +664,9 @@ def main() -> None:
             "note": (espn.get(k) or {}).get("note", "") if (is_out or status) else "",
             # Future weeks' games (score_ahead), [date, chance]; the future-week pages.
             "ahead": ahead_rows.get(pl["name"], []),
+            # His chances after his next game, both ways (next_game_branches); the site
+            # switches to one once that game's box score is final. Server-only.
+            **({"branches": branches[pl["name"]]} if pl["name"] in branches else {}),
         })
 
     # "2018-19 to 2026-27": the season the cutoff falls in (October starts a season).

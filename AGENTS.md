@@ -694,6 +694,22 @@ trail; since 2026-11-21 lib/predictions.ts scores every entry with the CURRENT m
 4's forecast had read 49.1% against a first live 84.6%; re-recorded this way it equals the
 gauge. Everything reads availability through `lib/leagueAttach.ts normaliseLeague`, the
 pages and the Node step alike.
+LIVE BETWEEN EXPORTS (owner, 2026-12-11: "everything should be as live as possible"). The
+models only learn a game's outcome from the next export's box scores, up to 2 h late
+(McDaniels read 59% Saturday on Friday morning from a Wednesday miss; he played Thursday).
+score.py `next_game_branches` writes each player's rest-of-week + `ahead` chances both ways
+after his NEXT game (`branches.played`: streak 0; `branches.missed`: streak + 1); on every
+server render `loadAvailability` -> lib/liveAvailability.ts reads that game's final NBA box
+score (ESPN site API, matched by athlete id = pool `playerId`) and swaps the branch in, with
+a factor "Played Thu 12/10 (since the last update)". Branches are stripped before anything
+leaves the server. Fails soft to the export (3 s cap). Pages update on load, not on the 90 s
+client poll. availability.json roughly doubled (~360 -> ~750 KB) with the branches.
+COUNTED GAMES ARE CAPPED (2026-12-11): remainingSide scales `gamesLeft` by schedule when a
+game is played (which game the export capped is not recorded), so a player can carry a
+phantom fraction; lib/lineupCount.ts `recount` caps each player at his window starts + his
+scheduled games outside the window (Allen read xGL 1.36 on a one-game week). It can still
+UNDER-count (the capped game was the one played) - the real fix is recording the capped
+dates in the export.
 
 **Weekly Recap (`/recap`, owner 2026-11-09)** - a finished week league-wide: every matchup
 (final score, all 15 categories, PRE-WEEK win % from predictions.json, an Upset tag when the

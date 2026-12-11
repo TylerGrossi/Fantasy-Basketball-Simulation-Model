@@ -114,6 +114,7 @@ function recount(
   const rows = side.players.filter((p) => !ir.has(p.name));
   const days = new Map(rows.map((p) => [p.name, rosterDays(p, win)]));
   const delta = new Map<string, number>();
+  const newStarts = new Map<string, number>(); // window days he starts under the new rule
   const fill = new Map<string, number[]>(); // benched player -> chance of a counted game, per day
   for (const d of win.dates) {
     const playing = rows.filter((p) => days.get(p.name)!.has(d));
@@ -124,6 +125,7 @@ function recount(
     );
     const now = startersFor(d, playing);
     for (const p of playing) {
+      if (now.has(p.name)) newStarts.set(p.name, (newStarts.get(p.name) ?? 0) + 1);
       const dd = (now.has(p.name) ? 1 : 0) - (old.has(p.name) ? 1 : 0);
       if (dd) delta.set(p.name, (delta.get(p.name) ?? 0) + dd);
     }
@@ -140,6 +142,18 @@ function recount(
   // kept his projected games until 2026-11-09, so their "no move" and the gauge differed.
   for (const p of side.players) {
     if (ir.has(p.name) && p.gamesLeft > 0) delta.set(p.name, -p.gamesLeft);
+  }
+  // Never more counted games than he can still play (2026-12-11): his starts in the window
+  // plus his scheduled games outside it (today's in-progress share). After a game is
+  // played, remainingSide scales `gamesLeft` by his schedule because which game the export
+  // capped is not recorded - Jarrett Allen's export counted Thursday and capped Saturday;
+  // Thursday played left 0.5, the Bench recommendation's Saturday start made it 1.5 and
+  // xGL 1.36 on a one-game week.
+  for (const p of rows) {
+    const dd = delta.get(p.name) ?? 0;
+    const outside = Math.max(0, (p.nbaGamesLeft ?? p.gamesLeft) - days.get(p.name)!.size);
+    const most = (newStarts.get(p.name) ?? 0) + outside;
+    if (p.gamesLeft + dd > most + 1e-9) delta.set(p.name, most - p.gamesLeft);
   }
   if (!delta.size && !fill.size) return side;
   let mine: Moments = { mu: side.projMu, var: side.projVar };
