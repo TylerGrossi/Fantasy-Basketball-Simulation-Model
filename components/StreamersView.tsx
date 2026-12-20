@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { AcquisitionSummary, LeagueData, Matchup } from "@/lib/league";
-import { sideMoments } from "@/lib/league";
+import { sideMoments, winPctText } from "@/lib/league";
 import { analyzeStreamers } from "@/lib/streamers";
 import { gamesPerWeek, makeSeasonEngine, packCurrent, pickupPlayer, type SeasonPack } from "@/lib/seasonOdds";
 import { categoryProbabilities } from "@/lib/probability";
@@ -16,6 +16,7 @@ import RecLine from "./RecLine";
 import FilterBar from "./FilterBar";
 import MultiSelect from "./MultiSelect";
 import SortableTable, { type SortCol, type SortRow } from "./SortableTable";
+import CategoryImpact from "./CategoryImpact";
 
 interface Props {
   league: LeagueData;
@@ -35,6 +36,18 @@ interface Props {
 }
 
 const SHOWN = ["PTS", "REB", "AST", "3PM", "STL", "BLK"];
+
+/**
+ * SCENARIOS (owner, 2026-12-20: "a bunch of scenarios I would like to test"). The
+ * question the section answers, picked at the top:
+ *   best - the best pickup, each with his best drop (the old table)
+ *   add  - "if I add X, what does each drop do?" - every drop for one free agent
+ *   drop - "if I have to drop Y, who is the best pickup?" - every pickup for one drop
+ * and how the rows are ranked: this week's cats, week + season (Net), or the categories
+ * picked under "Need help in".
+ */
+type Question = "best" | "add" | "drop";
+type RankBy = "week" | "net" | "need";
 
 // Every header explains itself on hover (owner, 2026-10-30).
 const STREAMER_COLS: SortCol[] = [
@@ -106,6 +119,14 @@ const STREAMER_COLS: SortCol[] = [
   },
   ...SHOWN.map((s) => ({ key: s, label: s, num: true, title: `The pickup's ${s} per game.` })),
 ];
+
+const NEED_COL: SortCol = {
+  key: "need",
+  label: "ΔNeed",
+  num: true,
+  title:
+    "Δ need: change in your win chance summed over the categories under Need help in, in percentage points.",
+};
 
 export default function StreamersView({
   league,
@@ -197,6 +218,34 @@ export default function StreamersView({
     return out;
   }, [untouchable, live.youToday]);
 
+  // ---- the scenario being asked ----
+  const [question, setQuestion] = useState<Question>("best");
+  const [rankBy, setRankBy] = useState<RankBy>("week");
+  const [need, setNeed] = useState<string[]>([]);
+  const [addPick, setAddPick] = useState("");
+  const [addQuery, setAddQuery] = useState("");
+  const [dropPick, setDropPick] = useState("");
+  // Pickups for the "Add a player" picker: everyone with a game left, best value first.
+  const addChoices = useMemo(
+    () =>
+      pickupLeague.freeAgents
+        .filter((f) => f.gamesLeft > 0)
+        .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
+    [pickupLeague]
+  );
+  const addShown = useMemo(() => {
+    const q = foldName(addQuery.trim());
+    return q ? addChoices.filter((f) => foldName(f.name).includes(q)) : addChoices;
+  }, [addChoices, addQuery]);
+  const addName = addShown.some((f) => f.name === addPick) ? addPick : (addShown[0]?.name ?? "");
+  // Drops for the "Drop a player" picker: your roster, least valuable first; an IR-slot
+  // player frees no bench spot, so he is not offered.
+  const dropChoices = useMemo(() => {
+    const ir = new Set((live.youToday ?? []).filter((t) => t.slot === 13).map((t) => t.name));
+    return [...you.players].filter((p) => !ir.has(p.name)).sort((a, b) => (a.value ?? 0) - (b.value ?? 0));
+  }, [you.players, live.youToday]);
+  const dropName = dropChoices.some((p) => p.name === dropPick) ? dropPick : (dropChoices[0]?.name ?? "");
+
   // Recomputed on every toggle, in milliseconds, with no server round trip. This is the
   // whole point of moving the maths client-side.
   const { baseline, results } = useMemo(
@@ -206,10 +255,31 @@ export default function StreamersView({
         untouchables: noDrop,
         daily,
         horizon,
+        ...(question === "add" && addName ? { onlyAdd: addName, allDrops: true } : {}),
+        ...(question === "drop" && dropName ? { onlyDrop: dropName } : {}),
       }),
-    [pickupLeague, you.players, youMoments, oppMoments, openSpot, noDrop, daily, horizon]
+    [pickupLeague, you.players, youMoments, oppMoments, openSpot, noDrop, daily, horizon, question, addName, dropName]
   );
   const addsLeft = acq ? Math.max(0, acq.max - acq.used) : null;
+  // Your chance in each category now, and each move's change summed over "Need help in".
+  const baseProbs = useMemo(
+    () => categoryProbabilities(league, youMoments, oppMoments),
+    [league, youMoments, oppMoments]
+  );
+  const needIdx = useMemo(
+    () => need.map((c) => league.categories.indexOf(c)).filter((i) => i >= 0),
+    [need, league.categories]
+  );
+  const needGain = useMemo(() => {
+    const out = new Map<string, number>();
+    if (!needIdx.length) return out;
+    for (const r of results) {
+      const p = categoryProbabilities(league, r.weekMoments, oppMoments);
+      out.set(moveKeyOf(r), needIdx.reduce((a, i) => a + (p[i] - baseProbs[i]) * 100, 0));
+    }
+    return out;
+  }, [results, needIdx, league, oppMoments, baseProbs]);
+  const rankKey: RankBy = rankBy === "need" && !needIdx.length ? "week" : rankBy;
 
   /*
    * GAME DATE filter (owner, 2026-10-29): keep only pickups who play on EVERY picked day —
@@ -229,7 +299,9 @@ export default function StreamersView({
     : results;
   // Ranked by THIS WEEK's Δ Cats (owner, 2026-11-09): # is that rank and the table opens
   // on it. Ties fall back to analyzeStreamers' Net order (the sort is stable).
-  const shown = [...onDays].sort((a, b) => b.deltaCats - a.deltaCats);
+  const metric = (r: (typeof results)[number]) =>
+    rankKey === "net" ? r.net : rankKey === "need" ? (needGain.get(moveKeyOf(r)) ?? 0) : r.deltaCats;
+  const shown = [...onDays].sort((a, b) => metric(b) - metric(a));
 
   /*
    * PLAYOFF / TITLE ODDS per move (lib/seasonOdds.ts). The engine is built once per
@@ -239,7 +311,7 @@ export default function StreamersView({
   const engine = useMemo(() => (season ? makeSeasonEngine(league, season.inputs) : null), [season, league]);
   type Odds = { playoff: number; champ: number };
   const [odds, setOdds] = useState<{ base: Odds; byMove: Map<string, Odds> } | null>(null);
-  const moveKey = (r: (typeof results)[number]) => `${r.add.name}|${r.drop?.name ?? ""}`;
+  const moveKey = moveKeyOf;
   useEffect(() => {
     if (!engine || !season) return;
     let alive = true;
@@ -311,6 +383,22 @@ export default function StreamersView({
     updateSettings({ untouchables: [...next] });
   }
 
+  // ---- the answer: the call, and the move whose numbers sit under it ----
+  // Best pickup: the call is the top move by Net (owner, 2026-11-03). Add / drop: the
+  // best row of that scenario by Net too, so a drop is never picked on this week alone.
+  const byNet = [...onDays].sort((a, b) => b.net - a.net);
+  const call = question === "best" ? results[0] : byNet[0];
+  const [picked, setPicked] = useState<string | null>(null);
+  const selected =
+    shown.find((r) => moveKeyOf(r) === picked) ??
+    (call && shown.includes(call) ? call : shown[0]);
+  const selOdds = selected ? shownOdds(selected) : null;
+  const signed = (v: number, dp: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(dp)}`;
+  const pts = (v: number) => `${signed(v, 1)} pts`;
+  const tone = (v: number) => (v > 0.05 ? "var(--good)" : v < -0.05 ? "var(--bad)" : undefined);
+  const cols = needIdx.length ? [...STREAMER_COLS.slice(0, 7), NEED_COL, ...STREAMER_COLS.slice(7)] : STREAMER_COLS;
+  const rankLabel = { week: "this week's cats", net: "week + season", need: "the categories you need" }[rankKey];
+
   return (
     <>
       <LiveBadge {...live} generatedAt={league.generatedAt} />
@@ -322,9 +410,132 @@ export default function StreamersView({
         </p>
       ) : (
         <>
-          <FilterBar className="controls">
+          {/* 1. The question. */}
+          <div className="sx-ask" role="group" aria-label="Scenario">
+            <div className="sx-field">
+              <span className="eyebrow">Question</span>
+              <div className="segmented" role="radiogroup" aria-label="Question">
+                {(
+                  [
+                    ["best", "Best pickup"],
+                    ["add", "Add a player"],
+                    ["drop", "Drop a player"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={question === k}
+                    className={`seg${question === k ? " seg-on" : ""}`}
+                    onClick={() => {
+                      setQuestion(k);
+                      setPicked(null);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {question === "add" && (
+              <div className="sx-field sx-grow">
+                <span className="eyebrow">Pickup</span>
+                <div className="sx-pick">
+                  <input
+                    type="search"
+                    className="field"
+                    placeholder={`Search ${addChoices.length} free agents`}
+                    aria-label="Search free agents"
+                    value={addQuery}
+                    onChange={(e) => {
+                      setAddQuery(e.target.value);
+                      setAddPick("");
+                      setPicked(null);
+                    }}
+                  />
+                  <select
+                    className="field field-select"
+                    aria-label="Free agent to add"
+                    value={addName}
+                    onChange={(e) => {
+                      setAddPick(e.target.value);
+                      setPicked(null);
+                    }}
+                  >
+                    {addShown.map((f) => (
+                      <option key={f.name} value={f.name}>
+                        {f.name} · {f.nbaTeam} · {f.gamesLeft}g
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
+            {question === "drop" && (
+              <div className="sx-field sx-grow">
+                <span className="eyebrow">Drop</span>
+                <select
+                  className="field field-select"
+                  aria-label="Roster player to drop"
+                  value={dropName}
+                  onChange={(e) => {
+                    setDropPick(e.target.value);
+                    setPicked(null);
+                  }}
+                >
+                  {dropChoices.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.name}
+                      {untouchable.has(p.name) ? " (protected)" : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            <div className="sx-field">
+              <span className="eyebrow">Rank by</span>
+              <div className="segmented" role="radiogroup" aria-label="Rank by">
+                {(
+                  [
+                    ["week", "This week"],
+                    ["net", "Week + season"],
+                    ["need", "Cats I need"],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={rankBy === k}
+                    className={`seg${rankBy === k ? " seg-on" : ""}`}
+                    onClick={() => setRankBy(k)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {rankBy === "need" && (
+              <div className="sx-field">
+                <span className="eyebrow">Need help in</span>
+                <MultiSelect
+                  label="Categories"
+                  options={league.categories}
+                  selected={need}
+                  onChange={setNeed}
+                  placeholder="Pick categories"
+                />
+              </div>
+            )}
+          </div>
+
+          <FilterBar
+            className="controls sx-filters"
+            summary={`${activeDays.length ? activeDays.map(dayLabel).join(", ") : "Any day"}${openSpot ? " · open spot" : ""}`}
+          >
             <MultiSelect
-              label="Game date"
+              label="Plays on"
               options={dayOptions.map(dayLabel)}
               selected={activeDays.map(dayLabel)}
               onChange={(labels) =>
@@ -339,20 +550,13 @@ export default function StreamersView({
               />
               I have an open roster spot
             </label>
-
-            <span className="caption" style={{ margin: 0 }}>
-              Baseline: {baseline.expectedCats.toFixed(1)} expected cats ·{" "}
-              {(baseline.win * 100).toFixed(0)}% win
-              {season?.baseline &&
-                ` · ${season.baseline.playoff.toFixed(1)}% playoffs · ${season.baseline.champ.toFixed(1)}% title`}
-            </span>
             {acq && (
               <span
                 className="caption"
                 style={{ margin: 0, color: addsLeft === 0 ? "var(--bad)" : undefined }}
               >
                 Adds: {acq.used} of {acq.max} used this week
-                {addsLeft === 0 ? " — none left" : ""}
+                {addsLeft === 0 ? ", none left" : ""}
               </span>
             )}
             {rosterLocked && (
@@ -362,16 +566,120 @@ export default function StreamersView({
             )}
           </FilterBar>
 
-          <StreamerCall
-            results={results}
-            addsLeft={addsLeft}
-          />
+          {/* 2. The answer. */}
+          {question === "best" ? (
+            <StreamerCall results={results} addsLeft={addsLeft} />
+          ) : call ? (
+            <RecLine
+              label="Answer"
+              tone={call.net > 0 ? "go" : "hold"}
+              why={`${signed(call.deltaCats, 2)} cats this week${call.drop ? `, ${signed(-call.seasonCost, 2)} over the season` : ""}; net ${signed(call.net, 2)}`}
+            >
+              {question === "add" ? (
+                <>
+                  Add <PlayerLink name={call.add.name} />,{" "}
+                  {call.drop ? (
+                    <>
+                      drop <PlayerLink name={call.drop.name} />
+                    </>
+                  ) : (
+                    "into your open spot"
+                  )}
+                </>
+              ) : (
+                <>
+                  Drop <PlayerLink name={dropName} /> for <PlayerLink name={call.add.name} />
+                </>
+              )}
+            </RecLine>
+          ) : (
+            <p className="caption">
+              {question === "add"
+                ? "That player has no game left you could still use, or there is no one you can drop."
+                : "No free agent has a game left to add for that drop."}
+            </p>
+          )}
 
-          {/* About ten rows tall, scrolling inside itself (owner, 2026-10-20): the full
-              candidate list made this section the longest on the one-page matchup. The
-              header row stays pinned while the rows scroll under it. Sortable on every
-              column; opens on # (this week's Δ Cats), and # keeps that rank whatever
-              the current sort. */}
+          {selected && (
+            <div className="sx-answer">
+              <p className="sx-sel">
+                <span className="eyebrow">{selected === call ? "Recommended move" : "Selected move"}</span>{" "}
+                Add <b>{selected.add.name}</b>
+                {selected.drop ? (
+                  <>
+                    , drop <b>{selected.drop.name}</b>
+                  </>
+                ) : (
+                  ", open spot"
+                )}
+                {selected !== call && call && (
+                  <button type="button" className="dg-btn sm sx-reset" onClick={() => setPicked(null)}>
+                    Back to recommended
+                  </button>
+                )}
+              </p>
+              <div className="metrics metrics-slim sx-tiles">
+                <Tile
+                  label="Win chance"
+                  value={winPctText(selected.win)}
+                  sub={`${pts(selected.deltaWinPct)} from ${winPctText(baseline.win)}`}
+                  color={tone(selected.deltaWinPct)}
+                />
+                <Tile
+                  label="Expected cats"
+                  value={(baseline.expectedCats + selected.deltaCats).toFixed(2)}
+                  sub={`${signed(selected.deltaCats, 2)} this week`}
+                  color={tone(selected.deltaCats)}
+                />
+                <Tile
+                  label="Started games"
+                  value={`${selected.netGames > 0 ? "+" : ""}${Number.isInteger(selected.netGames) ? selected.netGames : selected.netGames.toFixed(1)}`}
+                  sub="for your lineup"
+                  color={tone(selected.netGames)}
+                />
+                <Tile
+                  label="Season cats"
+                  value={selected.drop ? signed(-selected.seasonCost, 2) : "0.00"}
+                  sub={selected.drop ? `rest of season` : "nobody dropped"}
+                  color={tone(-selected.seasonCost)}
+                />
+                <Tile
+                  label="Playoff odds"
+                  value={odds && selOdds ? `${(odds.base.playoff + selOdds.dP).toFixed(1)}%` : "…"}
+                  sub={selOdds ? pts(selOdds.dP) : season ? "working" : "not available"}
+                  color={selOdds ? tone(selOdds.dP) : undefined}
+                />
+                <Tile
+                  label="Title odds"
+                  value={odds && selOdds ? `${(odds.base.champ + selOdds.dC).toFixed(1)}%` : "…"}
+                  sub={selOdds ? pts(selOdds.dC) : season ? "working" : "not available"}
+                  color={selOdds ? tone(selOdds.dC) : undefined}
+                />
+              </div>
+              <CategoryImpact
+                league={league}
+                before={youMoments}
+                after={selected.weekMoments}
+                opp={oppMoments}
+                beforeLabel="No move"
+                afterLabel="With move"
+                focus={rankKey === "need" ? need : undefined}
+              />
+            </div>
+          )}
+
+          {/* 3. Every option behind it. */}
+          <h3 className="sx-h">
+            {question === "add"
+              ? `Every drop for ${addName}`
+              : question === "drop"
+                ? `Every pickup for ${dropName}`
+                : "Every pickup"}
+            <span className="sx-h-sub">
+              {" "}
+              · {shown.length} ranked by {rankLabel} · tap a row to see its numbers
+            </span>
+          </h3>
           {activeDays.length > 0 && onDays.length === 0 && (
             <p className="caption">
               No free agent plays on all of {activeDays.map(dayLabel).join(", ")}.
@@ -382,18 +690,20 @@ export default function StreamersView({
             className="st-table"
             defaultKey="rank"
             defaultDesc={false}
-            cols={STREAMER_COLS}
+            cols={cols}
+            onRowClick={(id) => setPicked(String(id))}
+            selectedId={selected ? moveKeyOf(selected) : null}
             rows={shown.map((r, i): SortRow => {
-              // Net games your lineup gains — the count the Δ Cats maths used: the
-              // pickup's started games, less the drop's and any starter he benches.
               const netGames = r.netGames;
-              const signed = (v: number, dp: number) => `${v >= 0 ? "+" : ""}${v.toFixed(dp)}`;
               const iso = gameDates(r.add.nbaTeam);
               // Weekday only (owner, 2026-11-25: no sideways scroll); the full dates are
               // in the cell's tooltip.
               const dates = iso.map((d) => dayLabel(d).split(" ")[0]).join(" ") || "-";
+              const o = shownOdds(r);
+              const wait = { sort: -Infinity, text: "…", color: "var(--ink-3)" };
+              const ng = needGain.get(moveKeyOf(r)) ?? 0;
               return {
-                id: r.add.name,
+                id: moveKeyOf(r),
                 cells: {
                   rank: { sort: i + 1, text: String(i + 1) },
                   add: { sort: r.add.name, text: r.add.name, node: <PlayerLink name={r.add.name} /> },
@@ -401,35 +711,19 @@ export default function StreamersView({
                   gl: { sort: r.add.gamesLeft, text: String(r.add.gamesLeft) },
                   netGames: {
                     sort: netGames,
-                    // Whole games with the day-by-day lineup; one decimal only on the
-                    // fallback (no week schedule), where a drop's games can be fractional.
                     text: `${netGames > 0 ? "+" : ""}${
                       Number.isInteger(netGames) ? netGames : netGames.toFixed(1)
                     }`,
                     color: netGames > 0 ? "var(--good)" : netGames < 0 ? "var(--bad)" : "var(--ink-3)",
                   },
                   games: {
-                    // By the dates themselves (earliest schedule first), not the
-                    // "Wed 10/21" labels, which would sort by weekday name.
                     sort: iso.join(" ") || "~",
                     text: dates,
                     node: <span title={iso.map(dayLabel).join(" · ")}>{dates}</span>,
                   },
-                  ...(() => {
-                    const o = shownOdds(r);
-                    const tone = (d: number) =>
-                      d > 0.05 ? "var(--good)" : d < -0.05 ? "var(--bad)" : "var(--ink-3)";
-                    if (!o) {
-                      const wait = { sort: -Infinity, text: "…", color: "var(--ink-3)" };
-                      return { dPlayoff: wait, dChamp: wait };
-                    }
-                    // Only the change (owner, 2026-10-30); your current odds are in the
-                    // header line above the table.
-                    return {
-                      dPlayoff: { sort: o.dP, text: signed(o.dP, 1), color: tone(o.dP) },
-                      dChamp: { sort: o.dC, text: signed(o.dC, 1), color: tone(o.dC) },
-                    };
-                  })(),
+                  need: { sort: ng, text: signed(ng, 1), color: tone(ng) ?? "var(--ink-3)" },
+                  dPlayoff: o ? { sort: o.dP, text: signed(o.dP, 1), color: tone(o.dP) ?? "var(--ink-3)" } : wait,
+                  dChamp: o ? { sort: o.dC, text: signed(o.dC, 1), color: tone(o.dC) ?? "var(--ink-3)" } : wait,
                   deltaCats: {
                     sort: r.deltaCats,
                     text: signed(r.deltaCats, 2),
@@ -470,9 +764,9 @@ export default function StreamersView({
             })}
           />
 
-          <h2>Protect from dropping</h2>
+          <h3 className="sx-h">Protect from dropping</h3>
           <p className="caption">
-            Click a player to exclude them from drop suggestions. Recalculates instantly.
+            Protected players are never suggested as a drop, here or in the Week Planner.
           </p>
           <div className="chips">
             {/* Best first by value (owner, 2026-10-29): the players you are most likely to
@@ -492,6 +786,24 @@ export default function StreamersView({
         </>
       )}
     </>
+  );
+}
+
+const moveKeyOf = (r: { add: { name: string }; drop: { name: string } | null }) =>
+  `${r.add.name}|${r.drop?.name ?? ""}`;
+
+/** Lower case, accents off: "jokic" finds Jokić. */
+const foldName = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+function Tile({ label, value, sub, color }: { label: string; value: string; sub?: string; color?: string }) {
+  return (
+    <div className="metric">
+      <div className="eyebrow">{label}</div>
+      <div className="metric-value mono" style={color ? { color } : undefined}>
+        {value}
+      </div>
+      {sub && <div className="metric-delta mono">{sub}</div>}
+    </div>
   );
 }
 

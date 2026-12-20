@@ -27,6 +27,7 @@ import { remotePut, useRemotePull } from "@/lib/remoteSync";
 import FilterBar from "./FilterBar";
 import { ShuffleIcon, StarIcon } from "./Icons";
 import PlayerLink from "./PlayerLink";
+import CategoryImpact from "./CategoryImpact";
 
 /**
  * WEEK PLANNER (owner, 2026-10-29) — the add/drop spreadsheet the owner kept by hand,
@@ -68,7 +69,32 @@ interface Stored {
 const KEY = "fbb.planner.v1";
 const DEFAULTS: Stored = { moves: [], objective: "cats", horizon: "season", maxMoves: null };
 
-function readStore(): Record<string, Stored> {
+/**
+ * SCENARIOS (owner, 2026-12-20): up to four plans side by side for the same week - "what
+ * if I stream Thursday" next to "what if I hold" - each with its own moves and settings,
+ * compared against no moves in one table. Stored under the same week key; a plan saved
+ * before this (a bare Stored) reads as a book of one.
+ */
+interface Book {
+  plans: Stored[];
+  active: number;
+}
+const MAX_PLANS = 4;
+const EMPTY_BOOK: Book = { plans: [DEFAULTS], active: 0 };
+const planName = (i: number) => `Plan ${String.fromCharCode(65 + i)}`;
+
+function toBook(v: unknown): Book {
+  if (!v || typeof v !== "object") return EMPTY_BOOK;
+  const o = v as Partial<Book> & Partial<Stored>;
+  if (Array.isArray(o.plans) && o.plans.length) {
+    const plans = o.plans.slice(0, MAX_PLANS).map((p) => ({ ...DEFAULTS, ...p }));
+    const active = Math.min(Math.max(0, Number(o.active) || 0), plans.length - 1);
+    return { plans, active };
+  }
+  return { plans: [{ ...DEFAULTS, ...(o as Partial<Stored>) }], active: 0 };
+}
+
+function readStore(): Record<string, unknown> {
   try {
     return JSON.parse(window.localStorage.getItem(KEY) ?? "{}") ?? {};
   } catch {
@@ -93,12 +119,13 @@ export default function WeekPlanner({
 
   // ---- persisted plan, one per season / week / team ----
   const storeKey = `${league.season}:${league.period}:${teamId}`;
-  const [state, setState] = useState<Stored>(DEFAULTS);
+  const [book, setBook] = useState<Book>(EMPTY_BOOK);
+  const state = book.plans[book.active] ?? DEFAULTS;
   // Read after mount: server and first client render must match.
   useEffect(() => {
-    setState({ ...DEFAULTS, ...readStore()[storeKey] });
+    setBook(toBook(readStore()[storeKey]));
   }, [storeKey]);
-  const saveLocal = (next: Stored) => {
+  const saveLocal = (next: Book) => {
     try {
       // Only this week's entry is kept: last week's plan is of no further use.
       window.localStorage.setItem(KEY, JSON.stringify({ [storeKey]: next }));
@@ -111,26 +138,52 @@ export default function WeekPlanner({
   // on the laptop is the one the phone shows. Nothing stored yet: this device's plan seeds it.
   useRemotePull(`plan:${storeKey}`, (got) => {
     if (!got?.configured) return;
-    const local = { ...DEFAULTS, ...readStore()[storeKey] };
+    const local = toBook(readStore()[storeKey]);
     if (got.value && typeof got.value === "object") {
-      const remote = { ...DEFAULTS, ...(got.value as Partial<Stored>) };
+      const remote = toBook(got.value);
       if (JSON.stringify(remote) !== JSON.stringify(local)) {
         saveLocal(remote);
-        setState(remote);
+        setBook(remote);
       }
-    } else if (JSON.stringify(local) !== JSON.stringify(DEFAULTS)) {
+    } else if (JSON.stringify(local) !== JSON.stringify(EMPTY_BOOK)) {
       remotePut(`plan:${storeKey}`, local);
     }
   });
   // Written through on every change, never from an effect — an effect would run once
   // with the old week's state under the new week's key.
-  const update = (patch: Partial<Stored>) =>
-    setState((s) => {
-      const next = { ...s, ...patch };
+  const writeBook = (fn: (b: Book) => Book) =>
+    setBook((b) => {
+      const next = fn(b);
       saveLocal(next);
       remotePut(`plan:${storeKey}`, next);
       return next;
     });
+  // Changes the plan on screen only.
+  const update = (patch: Partial<Stored>) =>
+    writeBook((b) => ({
+      ...b,
+      plans: b.plans.map((p, i) => (i === b.active ? { ...p, ...patch } : p)),
+    }));
+  const addPlan = (copy: boolean) =>
+    writeBook((b) =>
+      b.plans.length >= MAX_PLANS
+        ? b
+        : {
+            plans: [
+              ...b.plans,
+              copy
+                ? { ...b.plans[b.active], moves: b.plans[b.active].moves.map((m) => ({ ...m, id: newMoveId() })) }
+                : { ...DEFAULTS, objective: b.plans[b.active].objective, horizon: b.plans[b.active].horizon },
+            ],
+            active: b.plans.length,
+          }
+    );
+  const deletePlan = () =>
+    writeBook((b) =>
+      b.plans.length <= 1
+        ? { plans: [{ ...DEFAULTS }], active: 0 }
+        : { plans: b.plans.filter((_, i) => i !== b.active), active: Math.max(0, b.active - 1) }
+    );
 
   // ---- the context the engine plans against ----
   const youMoments = useMemo(() => sideMoments(you, live.you), [you, live.you]);
@@ -183,6 +236,22 @@ export default function WeekPlanner({
   const planWin = useMemo(
     () => matchupOutcome(league, evaluation.moments, oppMoments).win,
     [league, evaluation.moments, oppMoments]
+  );
+
+  // Every plan in the book, scored the same way, for the comparison table.
+  const compare = useMemo(
+    () =>
+      book.plans.map((p, i) => {
+        const e = i === book.active ? evaluation : evaluatePlan(prep, p.moves);
+        return {
+          name: planName(i),
+          moves: e.applied.filter(isAdd).length,
+          started: e.started,
+          cats: e.expectedCats,
+          win: i === book.active ? planWin : matchupOutcome(league, e.moments, oppMoments).win,
+        };
+      }),
+    [book, prep, evaluation, planWin, league, oppMoments]
   );
 
   // What each move is worth on its own: the plan with and without it. A move a later
@@ -425,35 +494,48 @@ export default function WeekPlanner({
   return (
     <div className="pl">
       <p className="caption ctx">
-        Plans the whole week of adds, drops and IR activations at once. Each day, the
-        lineup that can legally start is re-seated with the plan applied, so a pickup only
-        counts on nights he would start, and the plan is scored on this matchup like
-        Streamers. Optimize fills the moves you have left.
+        Build up to four plans for the week and compare them. Each day the legal lineup is
+        re-seated with the plan applied, so a pickup only counts on nights he would start.
       </p>
 
-      <div className="metrics metrics-slim">
-        <Tile
-          label="Started games"
-          value={String(evaluation.started)}
-          sub={`${signed(evaluation.started - evaluation.baseStarted)} vs no moves`}
-        />
-        <Tile
-          label="Expected cats"
-          value={evaluation.expectedCats.toFixed(2)}
-          sub={`${signed(evaluation.expectedCats - evaluation.baseCats, 2)} vs no moves`}
-        />
-        <Tile
-          label="Win chance"
-          value={winPctText(planWin)}
-          sub={`${signed((planWin - baseWin) * 100, 1)} pts vs no moves`}
-        />
-        <Tile
-          label="Moves"
-          value={`${planned} / ${maxMoves}`}
-          sub={`${acq ? `${acq.used} of ${acq.max} already used` : "limit unknown"}${
-            activations ? ` · ${activations} activation${activations > 1 ? "s" : ""}` : ""
-          }`}
-        />
+      {/* 1. Which scenario: the plans in this week's book. */}
+      <div className="pl-plans" role="group" aria-label="Plans">
+        <div className="segmented" role="radiogroup" aria-label="Plan">
+          {book.plans.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              role="radio"
+              aria-checked={i === book.active}
+              className={`seg${i === book.active ? " seg-on" : ""}`}
+              onClick={() => writeBook((b) => ({ ...b, active: i }))}
+            >
+              {planName(i)}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className="dg-btn"
+          onClick={() => addPlan(true)}
+          disabled={book.plans.length >= MAX_PLANS}
+          title="A new plan starting from this one's moves"
+        >
+          Copy {planName(book.active)}
+        </button>
+        <button
+          type="button"
+          className="dg-btn"
+          onClick={() => addPlan(false)}
+          disabled={book.plans.length >= MAX_PLANS}
+        >
+          New blank plan
+        </button>
+        {book.plans.length > 1 && (
+          <button type="button" className="dg-btn" onClick={deletePlan}>
+            Delete {planName(book.active)}
+          </button>
+        )}
       </div>
 
       {/* The settings fold away behind "Filters" on a phone; the two actions never do. */}
@@ -553,6 +635,100 @@ export default function WeekPlanner({
           Today&rsquo;s games have started, so the earliest a move can count is tomorrow.
         </p>
       )}
+
+      {/* 2. The answer for the plan on screen. */}
+      <div className="metrics metrics-slim">
+        <Tile
+          label="Started games"
+          value={String(evaluation.started)}
+          sub={`${signed(evaluation.started - evaluation.baseStarted)} vs no moves`}
+        />
+        <Tile
+          label="Expected cats"
+          value={evaluation.expectedCats.toFixed(2)}
+          sub={`${signed(evaluation.expectedCats - evaluation.baseCats, 2)} vs no moves`}
+        />
+        <Tile
+          label="Win chance"
+          value={winPctText(planWin)}
+          sub={`${signed((planWin - baseWin) * 100, 1)} pts vs no moves`}
+        />
+        <Tile
+          label="Moves"
+          value={`${planned} / ${maxMoves}`}
+          sub={`${acq ? `${acq.used} of ${acq.max} already used` : "limit unknown"}${
+            activations ? ` · ${activations} activation${activations > 1 ? "s" : ""}` : ""
+          }`}
+        />
+      </div>
+
+      {/* 3. Every plan against no moves, when there is more than one to weigh. */}
+      {compare.length > 1 && (
+        <div className="table-scroll pl-compare-wrap">
+          <table className="sheet pl-compare">
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th className="num">Moves</th>
+                <th className="num">Starts</th>
+                <th className="num">Exp. cats</th>
+                <th className="num">Win</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="pl-compare-base">
+                <td>No moves</td>
+                <td className="num mono">0</td>
+                <td className="num mono">{evaluation.baseStarted}</td>
+                <td className="num mono">{evaluation.baseCats.toFixed(2)}</td>
+                <td className="num mono">{winPctText(baseWin)}</td>
+              </tr>
+              {compare.map((c, i) => {
+                const best = Math.max(...compare.map((x) => (state.objective === "games" ? x.started : x.win)));
+                const lead = (state.objective === "games" ? c.started : c.win) === best;
+                return (
+                  <tr
+                    key={c.name}
+                    className={`row-pick${i === book.active ? " row-sel" : ""}`}
+                    tabIndex={0}
+                    aria-selected={i === book.active}
+                    onClick={() => writeBook((b) => ({ ...b, active: i }))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        writeBook((b) => ({ ...b, active: i }));
+                      }
+                    }}
+                  >
+                    <td>
+                      {lead ? <strong>{c.name}</strong> : c.name}
+                    </td>
+                    <td className="num mono">{c.moves}</td>
+                    <td className="num mono">
+                      {c.started} <span className="pl-cmp-d">{signed(c.started - evaluation.baseStarted)}</span>
+                    </td>
+                    <td className="num mono">
+                      {c.cats.toFixed(2)} <span className="pl-cmp-d">{signed(c.cats - evaluation.baseCats, 2)}</span>
+                    </td>
+                    <td className="num mono">
+                      {winPctText(c.win)} <span className="pl-cmp-d">{signed((c.win - baseWin) * 100, 1)}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <CategoryImpact
+        league={league}
+        before={prep.teamMoments}
+        after={evaluation.moments}
+        opp={oppMoments}
+        beforeLabel="No moves"
+        afterLabel={planName(book.active)}
+      />
 
       <div className="pl-layout">
         <div className="pl-moves-col">
