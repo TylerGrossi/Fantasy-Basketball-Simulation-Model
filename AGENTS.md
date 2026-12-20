@@ -517,14 +517,17 @@ and re-runs instantly on every toggle. Verified against an independent Python
 implementation on the real league data: identical top-10 pickups AND drops, baseline
 agreeing to 1.1e-7.
 
-**SCENARIOS (owner, 2026-12-20: "hard to get numbers and answers from").** Streamers opens
-on a question (Best pickup / Add a player / Drop a player, via `analyzeStreamers`'
-`onlyAdd`+`allDrops` and `onlyDrop`) and a Rank by (This week / Week + season = Net / Cats I
-need). Under it: the call, six tiles for the selected move (rows are clickable, default is
-the call) and `components/CategoryImpact.tsx` (each category's win chance before -> after).
-The Week Planner keeps up to four plans per week (`{plans, active}` under the same storage
-key; an old bare plan reads as a book of one), a compare table against no moves, and the same
-CategoryImpact for the plan on screen.
+**REWORK (owner, 2026-12-20: "hard to get numbers and answers from").** Streamers and the
+Week Planner each lead with one answer card: the call, four same-size tiles, and one
+"Helps / Hurts" line (`components/HelpsHurts.tsx`, category win-chance points). Streamers has
+three controls (Find a pickup, Drop, Must play) plus "Keep my season safe"
+(`analyzeStreamers` `pick: "safe"` = most this week among drops with no season cost); one
+ranking (this week's cats); rows are clickable to test a move; playoff odds are run for the
+move on screen only. Gone: the per-stat, Val, Tm, GL, Season, PO/Title columns, the Net
+call line and the Protect chips (a "Protect" button sits on the answer's drop; unprotect in
+Settings or the planner's Keep column). Planner: Optimize / Clear / Keep my season safe up
+front, objective, move count and open spot under Options; "Test a move" scores the move
+before you add it, and IR activations share the pickup list.
 
 **Bench** (`lib/bench.ts`) reuses the same subtraction: play-all vs bench-all, plus a
 per-player "what if they sat" column the Streamlit version never had (it only did the

@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { AcquisitionSummary, LeagueData, Matchup } from "@/lib/league";
-import { categoryValue, formatValue, sideMoments, winPctText } from "@/lib/league";
-import { categoryProbabilities, matchupOutcome, type Moments } from "@/lib/probability";
+import { sideMoments, winPctText } from "@/lib/league";
+import { matchupOutcome, type Moments } from "@/lib/probability";
 import { playerStatus } from "@/lib/playerPool";
 import {
   evaluatePlan,
@@ -24,10 +24,9 @@ import { useProjectedSides } from "@/lib/useLiveSides";
 import { useMoveWindow } from "@/lib/useMoveWindow";
 import { useSettings } from "@/lib/useSettings";
 import { remotePut, useRemotePull } from "@/lib/remoteSync";
-import FilterBar from "./FilterBar";
 import { ShuffleIcon, StarIcon } from "./Icons";
 import PlayerLink from "./PlayerLink";
-import CategoryImpact from "./CategoryImpact";
+import HelpsHurts from "./HelpsHurts";
 
 /**
  * WEEK PLANNER (owner, 2026-10-29) — the add/drop spreadsheet the owner kept by hand,
@@ -39,6 +38,11 @@ import CategoryImpact from "./CategoryImpact";
  * The plan is kept in localStorage per season / week / team, so it survives a reload
  * and a new week starts empty. Moves that stop applying — the pickup is already on your
  * roster because you made the move, or the day has passed — are flagged, not deleted.
+ *
+ * REWORK (owner, 2026-12-20: "hard to get numbers and answers from"): the plan's answer
+ * on top (four tiles + what it does by category), then Optimize / Clear / Keep my season
+ * safe with the rest under Options, then the moves, a "Test a move" form that scores the
+ * move before you add it (pickups and IR activations in one list), and the grid last.
  */
 
 interface Props {
@@ -69,32 +73,7 @@ interface Stored {
 const KEY = "fbb.planner.v1";
 const DEFAULTS: Stored = { moves: [], objective: "cats", horizon: "season", maxMoves: null };
 
-/**
- * SCENARIOS (owner, 2026-12-20): up to four plans side by side for the same week - "what
- * if I stream Thursday" next to "what if I hold" - each with its own moves and settings,
- * compared against no moves in one table. Stored under the same week key; a plan saved
- * before this (a bare Stored) reads as a book of one.
- */
-interface Book {
-  plans: Stored[];
-  active: number;
-}
-const MAX_PLANS = 4;
-const EMPTY_BOOK: Book = { plans: [DEFAULTS], active: 0 };
-const planName = (i: number) => `Plan ${String.fromCharCode(65 + i)}`;
-
-function toBook(v: unknown): Book {
-  if (!v || typeof v !== "object") return EMPTY_BOOK;
-  const o = v as Partial<Book> & Partial<Stored>;
-  if (Array.isArray(o.plans) && o.plans.length) {
-    const plans = o.plans.slice(0, MAX_PLANS).map((p) => ({ ...DEFAULTS, ...p }));
-    const active = Math.min(Math.max(0, Number(o.active) || 0), plans.length - 1);
-    return { plans, active };
-  }
-  return { plans: [{ ...DEFAULTS, ...(o as Partial<Stored>) }], active: 0 };
-}
-
-function readStore(): Record<string, unknown> {
+function readStore(): Record<string, Stored> {
   try {
     return JSON.parse(window.localStorage.getItem(KEY) ?? "{}") ?? {};
   } catch {
@@ -119,13 +98,12 @@ export default function WeekPlanner({
 
   // ---- persisted plan, one per season / week / team ----
   const storeKey = `${league.season}:${league.period}:${teamId}`;
-  const [book, setBook] = useState<Book>(EMPTY_BOOK);
-  const state = book.plans[book.active] ?? DEFAULTS;
+  const [state, setState] = useState<Stored>(DEFAULTS);
   // Read after mount: server and first client render must match.
   useEffect(() => {
-    setBook(toBook(readStore()[storeKey]));
+    setState({ ...DEFAULTS, ...readStore()[storeKey] });
   }, [storeKey]);
-  const saveLocal = (next: Book) => {
+  const saveLocal = (next: Stored) => {
     try {
       // Only this week's entry is kept: last week's plan is of no further use.
       window.localStorage.setItem(KEY, JSON.stringify({ [storeKey]: next }));
@@ -138,52 +116,26 @@ export default function WeekPlanner({
   // on the laptop is the one the phone shows. Nothing stored yet: this device's plan seeds it.
   useRemotePull(`plan:${storeKey}`, (got) => {
     if (!got?.configured) return;
-    const local = toBook(readStore()[storeKey]);
+    const local = { ...DEFAULTS, ...readStore()[storeKey] };
     if (got.value && typeof got.value === "object") {
-      const remote = toBook(got.value);
+      const remote = { ...DEFAULTS, ...(got.value as Partial<Stored>) };
       if (JSON.stringify(remote) !== JSON.stringify(local)) {
         saveLocal(remote);
-        setBook(remote);
+        setState(remote);
       }
-    } else if (JSON.stringify(local) !== JSON.stringify(EMPTY_BOOK)) {
+    } else if (JSON.stringify(local) !== JSON.stringify(DEFAULTS)) {
       remotePut(`plan:${storeKey}`, local);
     }
   });
   // Written through on every change, never from an effect — an effect would run once
   // with the old week's state under the new week's key.
-  const writeBook = (fn: (b: Book) => Book) =>
-    setBook((b) => {
-      const next = fn(b);
+  const update = (patch: Partial<Stored>) =>
+    setState((s) => {
+      const next = { ...s, ...patch };
       saveLocal(next);
       remotePut(`plan:${storeKey}`, next);
       return next;
     });
-  // Changes the plan on screen only.
-  const update = (patch: Partial<Stored>) =>
-    writeBook((b) => ({
-      ...b,
-      plans: b.plans.map((p, i) => (i === b.active ? { ...p, ...patch } : p)),
-    }));
-  const addPlan = (copy: boolean) =>
-    writeBook((b) =>
-      b.plans.length >= MAX_PLANS
-        ? b
-        : {
-            plans: [
-              ...b.plans,
-              copy
-                ? { ...b.plans[b.active], moves: b.plans[b.active].moves.map((m) => ({ ...m, id: newMoveId() })) }
-                : { ...DEFAULTS, objective: b.plans[b.active].objective, horizon: b.plans[b.active].horizon },
-            ],
-            active: b.plans.length,
-          }
-    );
-  const deletePlan = () =>
-    writeBook((b) =>
-      b.plans.length <= 1
-        ? { plans: [{ ...DEFAULTS }], active: 0 }
-        : { plans: b.plans.filter((_, i) => i !== b.active), active: Math.max(0, b.active - 1) }
-    );
 
   // ---- the context the engine plans against ----
   const youMoments = useMemo(() => sideMoments(you, live.you), [you, live.you]);
@@ -236,22 +188,6 @@ export default function WeekPlanner({
   const planWin = useMemo(
     () => matchupOutcome(league, evaluation.moments, oppMoments).win,
     [league, evaluation.moments, oppMoments]
-  );
-
-  // Every plan in the book, scored the same way, for the comparison table.
-  const compare = useMemo(
-    () =>
-      book.plans.map((p, i) => {
-        const e = i === book.active ? evaluation : evaluatePlan(prep, p.moves);
-        return {
-          name: planName(i),
-          moves: e.applied.filter(isAdd).length,
-          started: e.started,
-          cats: e.expectedCats,
-          win: i === book.active ? planWin : matchupOutcome(league, e.moments, oppMoments).win,
-        };
-      }),
-    [book, prep, evaluation, planWin, league, oppMoments]
   );
 
   // What each move is worth on its own: the plan with and without it. A move a later
@@ -308,7 +244,6 @@ export default function WeekPlanner({
   // ---- the add-a-move form ----
   const [formDate, setFormDate] = useState("");
   const [formAdd, setFormAdd] = useState("");
-  const [formKind, setFormKind] = useState<"add" | "activate">("add");
   const [formDrop, setFormDrop] = useState("");
   // Search over every pickup (owner, 2026-11-25): the ranked list runs ~120 names deep.
   const [formQuery, setFormQuery] = useState("");
@@ -329,7 +264,7 @@ export default function WeekPlanner({
         : (lowestDroppable(dropOptions, protect)?.name ?? "");
   // Players still in the IR slot (no Activate move yet) — the Activate form's choices.
   const stillOnIr = evaluation.rows.filter((r) => r.ir && r.from === INACTIVE);
-  const kind = formKind === "activate" && stillOnIr.length > 0 ? "activate" : "add";
+  const irNames = new Set(stillOnIr.map((r) => r.name));
   /*
    * Every pickup (or IR player) with a game from the chosen day, RANKED by what the move
    * would add to the plan as it stands — with the chosen drop, in the objective's own
@@ -340,26 +275,34 @@ export default function WeekPlanner({
     const drop = dropName === "__open" ? null : dropName;
     const used = new Set(evaluation.rows.map((r) => r.name));
     const now = planScore(evaluation, state.objective);
-    const seats =
-      kind === "activate"
-        ? prep.roster.filter((s) => stillOnIr.some((r) => r.name === s.name))
-        : [...prep.pool.values()].filter((s) => !used.has(s.name));
+    // One list (2026-12-20 rework): pickups, plus your IR players as activations.
+    const seats = [
+      ...prep.roster.filter((s) => irNames.has(s.name)).map((s) => ({ s, kind: "activate" as const })),
+      ...[...prep.pool.values()].filter((s) => !used.has(s.name)).map((s) => ({ s, kind: "add" as const })),
+    ];
     return seats
-      .map((s) => ({ s, games: [...s.days].filter((d) => d >= date).length }))
+      .map((x) => ({ ...x, games: [...x.s.days].filter((d) => d >= date).length }))
       .filter((x) => x.games > 0)
       .map((x) => {
-        const e = evaluatePlan(prep, [...state.moves, { id: "", kind, date, add: x.s.name, drop }]);
-        return { ...x, gain: e.invalid.size > evaluation.invalid.size ? -Infinity : planScore(e, state.objective) - now };
+        const e = evaluatePlan(prep, [...state.moves, { id: "", kind: x.kind, date, add: x.s.name, drop }]);
+        return { ...x, e, gain: e.invalid.size > evaluation.invalid.size ? -Infinity : planScore(e, state.objective) - now };
       })
       .filter((x) => x.gain > -Infinity)
       .sort((a, b) => b.gain - a.gain || b.s.rank - a.s.rank);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prep, evaluation, state.moves, state.objective, date, dropName, kind]);
+  }, [prep, evaluation, state.moves, state.objective, date, dropName, stillOnIr.length]);
   const shownAdds = useMemo(() => {
     const q = foldName(formQuery.trim());
     return q ? addOptions.filter((x) => foldName(x.s.name).includes(q)) : addOptions;
   }, [addOptions, formQuery]);
   const addName = shownAdds.some((x) => x.s.name === formAdd) ? formAdd : (shownAdds[0]?.s.name ?? "");
+  const choice = shownAdds.find((x) => x.s.name === addName);
+  const kind = choice?.kind ?? "add";
+  // The move in the form, scored before you add it: what it would do to the plan.
+  const previewWin = useMemo(
+    () => (choice ? matchupOutcome(league, choice.e.moments, oppMoments).win : null),
+    [choice, league, oppMoments]
+  );
 
   function addMove() {
     if (!date || !addName || !dropName) return;
@@ -493,263 +436,122 @@ export default function WeekPlanner({
 
   return (
     <div className="pl">
-      <p className="caption ctx">
-        Build up to four plans for the week and compare them. Each day the legal lineup is
-        re-seated with the plan applied, so a pickup only counts on nights he would start.
-      </p>
-
-      {/* 1. Which scenario: the plans in this week's book. */}
-      <div className="pl-plans" role="group" aria-label="Plans">
-        <div className="segmented" role="radiogroup" aria-label="Plan">
-          {book.plans.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              role="radio"
-              aria-checked={i === book.active}
-              className={`seg${i === book.active ? " seg-on" : ""}`}
-              onClick={() => writeBook((b) => ({ ...b, active: i }))}
-            >
-              {planName(i)}
-            </button>
-          ))}
+      {/* 1. The answer: the plan's numbers against making no moves. */}
+      <div className="sx-card">
+        <div className="sx-card-head">
+          <span className="eyebrow">Your plan for the week</span>
         </div>
-        <button
-          type="button"
-          className="dg-btn"
-          onClick={() => addPlan(true)}
-          disabled={book.plans.length >= MAX_PLANS}
-          title="A new plan starting from this one's moves"
-        >
-          Copy {planName(book.active)}
-        </button>
-        <button
-          type="button"
-          className="dg-btn"
-          onClick={() => addPlan(false)}
-          disabled={book.plans.length >= MAX_PLANS}
-        >
-          New blank plan
-        </button>
-        {book.plans.length > 1 && (
-          <button type="button" className="dg-btn" onClick={deletePlan}>
-            Delete {planName(book.active)}
-          </button>
+        <p className="sx-call">
+          {evaluation.applied.length === 0
+            ? "No moves planned yet."
+            : `${planned} pickup${planned === 1 ? "" : "s"}${activations ? ` and ${activations} activation${activations > 1 ? "s" : ""}` : ""} planned.`}
+        </p>
+        <div className="metrics metrics-slim sx-tiles">
+          <Tile
+            label="Win chance"
+            value={winPctText(planWin)}
+            sub={`${signed((planWin - baseWin) * 100, 1)} pts`}
+          />
+          <Tile
+            label="Expected cats"
+            value={evaluation.expectedCats.toFixed(2)}
+            sub={signed(evaluation.expectedCats - evaluation.baseCats, 2)}
+          />
+          <Tile
+            label="Games started"
+            value={String(evaluation.started)}
+            sub={signed(evaluation.started - evaluation.baseStarted)}
+          />
+          <Tile
+            label="Adds left"
+            value={String(Math.max(0, movesLeft - planned))}
+            sub={acq ? `of ${acq.max} this week` : "limit unknown"}
+          />
+        </div>
+        {evaluation.applied.length > 0 && (
+          <HelpsHurts league={league} before={prep.teamMoments} after={evaluation.moments} opp={oppMoments} />
+        )}
+        {win.rosterLocked && (
+          <p className="sx-note">Today&rsquo;s games have started, so the earliest a move counts is tomorrow.</p>
         )}
       </div>
 
-      {/* The settings fold away behind "Filters" on a phone; the two actions never do. */}
-      <div className="pl-bar">
-        <FilterBar
-          className="controls pl-controls"
-          summary={`${state.objective === "cats" ? "Win the matchup" : "Most games"} · ${horizon === "season" ? "Long term" : "Must win"} · ${maxMoves} moves`}
+      {/* 2. Build the plan: let Optimize fill it, or add a move yourself. */}
+      <div className="sx-controls pl-actions-row">
+        <button type="button" className="dg-btn on" onClick={optimize} disabled={busy}>
+          {busy ? "Optimizing…" : planned ? "Optimize the rest" : "Optimize my week"}
+        </button>
+        <button type="button" className="dg-btn" onClick={() => update({ moves: [] })} disabled={state.moves.length === 0}>
+          Clear plan
+        </button>
+        <label
+          className="check"
+          title="On: Optimize only drops a player for a pickup at least as good over the season. Off: it drops anyone you have not protected."
         >
-          <div
-            className="segmented"
-            role="radiogroup"
-            aria-label="Drops"
-            title="Long term: only drops a player for a pickup who is at least as good over the season. Must win: drops anyone not protected."
-          >
-            {(
-              [
-                ["season", "Long term"],
-                ["week", "Must win"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={horizon === k}
-                className={`seg${horizon === k ? " seg-on" : ""}`}
-                onClick={() => update({ horizon: k })}
+          <input
+            type="checkbox"
+            checked={horizon === "season"}
+            onChange={(e) => update({ horizon: e.target.checked ? "season" : "week" })}
+          />
+          Keep my season safe
+        </label>
+        <details className="sx-more">
+          <summary>Options</summary>
+          <div className="sx-more-body">
+            <label className="sx-ctl">
+              <span className="eyebrow">Optimize for</span>
+              <select
+                className="field field-select"
+                value={state.objective}
+                onChange={(e) => update({ objective: e.target.value as PlanObjective })}
               >
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="segmented" role="radiogroup" aria-label="Optimize for">
-            {(
-              [
-                ["cats", "Win the matchup"],
-                ["games", "Most games"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={state.objective === k}
-                className={`seg${state.objective === k ? " seg-on" : ""}`}
-                onClick={() => update({ objective: k })}
+                <option value="cats">Winning the matchup</option>
+                <option value="games">Most games started</option>
+              </select>
+            </label>
+            <label className="sx-ctl">
+              <span className="eyebrow">Moves to plan</span>
+              <select
+                className="field field-select"
+                value={maxMoves}
+                onChange={(e) => update({ maxMoves: Number(e.target.value) })}
               >
-                {label}
-              </button>
-            ))}
+                {Array.from({ length: Math.max(15, maxMoves + 1) }, (_, i) => (
+                  <option key={i} value={i}>
+                    {i}
+                    {i === movesLeft && acq ? " (left this week)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={settings.hasOpenSpot}
+                onChange={(e) => updateSettings({ hasOpenSpot: e.target.checked })}
+              />
+              I have an open roster spot
+            </label>
           </div>
-          <label className="pl-inline">
-            Moves to plan
-            <select
-              className="field field-select"
-              value={maxMoves}
-              onChange={(e) => update({ maxMoves: Number(e.target.value) })}
-            >
-              {Array.from({ length: Math.max(15, maxMoves + 1) }, (_, i) => (
-                <option key={i} value={i}>
-                  {i}
-                  {i === movesLeft && acq ? " (left this week)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={settings.hasOpenSpot}
-              onChange={(e) => updateSettings({ hasOpenSpot: e.target.checked })}
-            />
-            I have an open roster spot
-          </label>
-        </FilterBar>
-        <div className="pl-actions">
-          <button
-            type="button"
-            className="dg-btn on"
-            onClick={optimize}
-            disabled={busy}
-          >
-            {busy ? "Optimizing…" : planned ? "Optimize remaining" : "Optimize"}
-          </button>
-          <button
-            type="button"
-            className="dg-btn"
-            onClick={() => update({ moves: [] })}
-            disabled={state.moves.length === 0}
-          >
-            Clear plan
-          </button>
-        </div>
+        </details>
       </div>
-      {win.rosterLocked && (
-        <p className="caption">
-          Today&rsquo;s games have started, so the earliest a move can count is tomorrow.
-        </p>
-      )}
-
-      {/* 2. The answer for the plan on screen. */}
-      <div className="metrics metrics-slim">
-        <Tile
-          label="Started games"
-          value={String(evaluation.started)}
-          sub={`${signed(evaluation.started - evaluation.baseStarted)} vs no moves`}
-        />
-        <Tile
-          label="Expected cats"
-          value={evaluation.expectedCats.toFixed(2)}
-          sub={`${signed(evaluation.expectedCats - evaluation.baseCats, 2)} vs no moves`}
-        />
-        <Tile
-          label="Win chance"
-          value={winPctText(planWin)}
-          sub={`${signed((planWin - baseWin) * 100, 1)} pts vs no moves`}
-        />
-        <Tile
-          label="Moves"
-          value={`${planned} / ${maxMoves}`}
-          sub={`${acq ? `${acq.used} of ${acq.max} already used` : "limit unknown"}${
-            activations ? ` · ${activations} activation${activations > 1 ? "s" : ""}` : ""
-          }`}
-        />
-      </div>
-
-      {/* 3. Every plan against no moves, when there is more than one to weigh. */}
-      {compare.length > 1 && (
-        <div className="table-scroll pl-compare-wrap">
-          <table className="sheet pl-compare">
-            <thead>
-              <tr>
-                <th>Scenario</th>
-                <th className="num">Moves</th>
-                <th className="num">Starts</th>
-                <th className="num">Exp. cats</th>
-                <th className="num">Win</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="pl-compare-base">
-                <td>No moves</td>
-                <td className="num mono">0</td>
-                <td className="num mono">{evaluation.baseStarted}</td>
-                <td className="num mono">{evaluation.baseCats.toFixed(2)}</td>
-                <td className="num mono">{winPctText(baseWin)}</td>
-              </tr>
-              {compare.map((c, i) => {
-                const best = Math.max(...compare.map((x) => (state.objective === "games" ? x.started : x.win)));
-                const lead = (state.objective === "games" ? c.started : c.win) === best;
-                return (
-                  <tr
-                    key={c.name}
-                    className={`row-pick${i === book.active ? " row-sel" : ""}`}
-                    tabIndex={0}
-                    aria-selected={i === book.active}
-                    onClick={() => writeBook((b) => ({ ...b, active: i }))}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        writeBook((b) => ({ ...b, active: i }));
-                      }
-                    }}
-                  >
-                    <td>
-                      {lead ? <strong>{c.name}</strong> : c.name}
-                    </td>
-                    <td className="num mono">{c.moves}</td>
-                    <td className="num mono">
-                      {c.started} <span className="pl-cmp-d">{signed(c.started - evaluation.baseStarted)}</span>
-                    </td>
-                    <td className="num mono">
-                      {c.cats.toFixed(2)} <span className="pl-cmp-d">{signed(c.cats - evaluation.baseCats, 2)}</span>
-                    </td>
-                    <td className="num mono">
-                      {winPctText(c.win)} <span className="pl-cmp-d">{signed((c.win - baseWin) * 100, 1)}</span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <CategoryImpact
-        league={league}
-        before={prep.teamMoments}
-        after={evaluation.moments}
-        opp={oppMoments}
-        beforeLabel="No moves"
-        afterLabel={planName(book.active)}
-      />
 
       <div className="pl-layout">
         <div className="pl-moves-col">
           <h3 className="pl-h">Moves</h3>
           {evaluation.applied.length === 0 && invalidMoves.length === 0 ? (
-            <p className="caption">
-              No moves planned. Press Optimize, or add one below.
-            </p>
+            <p className="caption">None yet. Optimize fills the week, or add one below.</p>
           ) : (
             <ol className="pl-moves">
               {evaluation.applied.map((m) => {
                 const mg = marginal.get(m.id);
-                const fa = prep.pool.get(m.add);
                 return (
                   <li key={m.id} className={`pl-move pl-c${colorOf(m.id)}`}>
                     <span className="pl-num">{moveNo.get(m.id)}</span>
                     <div className="pl-move-body">
                       <div>
-                        <span className="pl-date">{dayLabel(m.date)}</span>{" "}
-                        {isAdd(m) ? "Add" : "Activate"} <PlayerLink name={m.add} />{" "}
-                        <span className="pl-team">{isAdd(m) ? fa?.nbaTeam : "from IR"}</span>
+                        <span className="pl-date">{dayLabel(m.date).split(" ")[0]}</span>{" "}
+                        {isAdd(m) ? "Add" : "Activate"} <PlayerLink name={m.add} />
                         {", "}
                         {m.drop ? (
                           <>
@@ -759,21 +561,10 @@ export default function WeekPlanner({
                           <em>open spot</em>
                         )}
                       </div>
-                      <div className="pl-move-gain">
-                        {mg
-                          ? `${signed(mg.games)} games · ${signed(mg.cats, 2)} cats`
-                          : "a later move depends on this one"}
+                      <div className="pl-move-gain mono">
+                        {mg ? `${signed(mg.games)} games · ${signed(mg.cats, 2)} cats` : "a later move depends on this one"}
                       </div>
-                      {mg && (
-                        <MoveImpact
-                          league={league}
-                          add={{ name: m.add, avg: (prep.pool.get(m.add) ?? prep.roster.find((r) => r.name === m.add))?.avg, games: mg.addGames }}
-                          drop={m.drop ? { name: m.drop, avg: prep.roster.find((r) => r.name === m.drop)?.avg, games: mg.dropGames } : null}
-                          without={mg.without}
-                          withMove={evaluation.moments}
-                          opp={oppMoments}
-                        />
-                      )}
+                      {mg && <HelpsHurts league={league} before={mg.without} after={evaluation.moments} opp={oppMoments} />}
                     </div>
                     <button
                       type="button"
@@ -809,39 +600,11 @@ export default function WeekPlanner({
             </ol>
           )}
 
-          <h3 className="pl-h">Add a move</h3>
+          <h3 className="pl-h">Test a move</h3>
           <div className="pl-form">
-            {stillOnIr.length > 0 && (
-              <div className="segmented" role="radiogroup" aria-label="Move type">
-                {(
-                  [
-                    ["add", "Pick up"],
-                    ["activate", "Activate from IR"],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={kind === k}
-                    className={`seg${kind === k ? " seg-on" : ""}`}
-                    onClick={() => {
-                      setFormKind(k);
-                      setFormAdd("");
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
             <label>
               <span>Day</span>
-              <select
-                className="field field-select"
-                value={date}
-                onChange={(e) => setFormDate(e.target.value)}
-              >
+              <select className="field field-select" value={date} onChange={(e) => setFormDate(e.target.value)}>
                 {win.dates.map((d) => (
                   <option key={d} value={d}>
                     {dayLabel(d)}
@@ -850,7 +613,7 @@ export default function WeekPlanner({
               </select>
             </label>
             <label>
-              <span>{kind === "activate" ? "Activate" : "Add"}</span>
+              <span>Add</span>
               <input
                 type="search"
                 className="field"
@@ -861,33 +624,17 @@ export default function WeekPlanner({
                   setFormAdd("");
                 }}
               />
-              {formQuery.trim() && shownAdds.length === 0 && (
-                <span className="caption" style={{ margin: 0 }}>
-                  No one by that name with a game from {dayLabel(date)}.
-                </span>
-              )}
-              <select
-                className="field field-select"
-                value={addName}
-                onChange={(e) => setFormAdd(e.target.value)}
-              >
-                {shownAdds.map(({ s, games, gain }) => (
+              <select className="field field-select" value={addName} onChange={(e) => setFormAdd(e.target.value)}>
+                {shownAdds.map(({ s, games, kind: k }) => (
                   <option key={s.name} value={s.name}>
-                    {s.name} · {s.nbaTeam} · {games}g ·{" "}
-                    {state.objective === "games"
-                      ? `${signed(Math.round(gain))} starts`
-                      : `${signed(gain, 2)} cats`}
+                    {s.name} · {k === "activate" ? "from IR" : s.nbaTeam} · {games}g
                   </option>
                 ))}
               </select>
             </label>
             <label>
               <span>Drop</span>
-              <select
-                className="field field-select"
-                value={dropName}
-                onChange={(e) => setFormDrop(e.target.value)}
-              >
+              <select className="field field-select" value={dropName} onChange={(e) => setFormDrop(e.target.value)}>
                 {openLeft > 0 && <option value="__open">Open roster spot</option>}
                 {dropOptions.map((r) => (
                   <option key={r.name} value={r.name}>
@@ -897,18 +644,25 @@ export default function WeekPlanner({
                 ))}
               </select>
             </label>
-            <button
-              type="button"
-              className="dg-btn"
-              onClick={addMove}
-              disabled={!addName || !dropName}
-            >
-              Add move
+            {formQuery.trim() && shownAdds.length === 0 ? (
+              <p className="sx-note">No one by that name has a game from {dayLabel(date)}.</p>
+            ) : (
+              choice &&
+              previewWin != null && (
+                <p className="pl-preview mono">
+                  {signed(choice.e.started - evaluation.started)} games · {signed(choice.e.expectedCats - evaluation.expectedCats, 2)} cats ·
+                  win {winPctText(planWin)} → {winPctText(previewWin)}
+                </p>
+              )
+            )}
+            <button type="button" className="dg-btn" onClick={addMove} disabled={!addName || !dropName}>
+              {kind === "activate" ? "Add activation to plan" : "Add move to plan"}
             </button>
           </div>
         </div>
 
         <div className="pl-grid-col">
+          <h3 className="pl-h">Day by day</h3>
           <div className="table-scroll">
             <table className="sheet ws-table pl-table">
               <thead>
@@ -916,7 +670,7 @@ export default function WeekPlanner({
                   <th className="pl-slot">Slot</th>
                   <th
                     className="pl-can"
-                    title="Star = keeper, never dropped. Arrows = droppable streaming slot. Click to switch — shared with Streamers' Protect list."
+                    title="Star = keeper, never dropped. Arrows = droppable streaming slot. Click to switch; shared with Streamers and Settings."
                   >
                     Keep
                   </th>
@@ -924,9 +678,7 @@ export default function WeekPlanner({
                   {win.days.map((d) => (
                     <th
                       key={d}
-                      className={`ws-day${d === win.today ? " ws-today" : ""}${
-                        plannable.has(d) ? "" : " ws-past"
-                      }`}
+                      className={`ws-day${d === win.today ? " ws-today" : ""}${plannable.has(d) ? "" : " ws-past"}`}
                     >
                       {dayLabel(d)}
                     </th>
@@ -940,7 +692,7 @@ export default function WeekPlanner({
                 {kept.map((r) => renderRow(r))}
                 {moved.length > 0 && (
                   <tr className="pl-group">
-                    <td colSpan={colSpan}>Moves — who goes out, who comes in</td>
+                    <td colSpan={colSpan}>Moves: who goes out, who comes in</td>
                   </tr>
                 )}
                 {moved.map((r) => renderRow(r))}
@@ -958,11 +710,7 @@ export default function WeekPlanner({
                         className={`ws-count${x && x.playing > win.slots ? " ws-over" : ""}${
                           x && x.started > x.baseStarted ? " pl-gain" : ""
                         }`}
-                        title={
-                          x && x.playing > win.slots
-                            ? `${x.playing} players have games for ${win.slots} spots`
-                            : undefined
-                        }
+                        title={x && x.playing > win.slots ? `${x.playing} players have games for ${win.slots} spots` : undefined}
                       >
                         {x ? `${x.started}/${win.slots}` : ""}
                       </td>
@@ -1092,87 +840,4 @@ const foldName = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowe
 function lowestDroppable(rows: PlanRow[], protect: Set<string>): PlanRow | undefined {
   const ok = rows.filter((r) => r.added || !protect.has(r.name));
   return ok.sort((a, b) => a.value - b.value)[0];
-}
-
-/**
- * What one move does, in plain terms (owner, 2026-11-21): which categories it helps and
- * hurts (your chance of winning each, without the move -> with it), the added and dropped
- * players' per-game lines in those categories, and the games each gains or loses. Only the
- * categories that move are listed; the rest collapse into one line. Fits a phone without
- * sideways scrolling. "Without" is the plan minus this move only - the same pair as its
- * cats figure.
- */
-function MoveImpact({
-  league,
-  add,
-  drop,
-  without,
-  withMove,
-  opp,
-}: {
-  league: LeagueData;
-  add: { name: string; avg?: number[]; games: number };
-  drop: { name: string; avg?: number[]; games: number } | null;
-  without: Moments;
-  withMove: Moments;
-  opp: Moments;
-}) {
-  const pBefore = categoryProbabilities(league, without, opp);
-  const pAfter = categoryProbabilities(league, withMove, opp);
-  const att: Record<string, string> = { "FG%": "FGA", "FT%": "FTA", "3P%": "3PA" };
-  const perGame = (avg: number[] | undefined, c: string) => {
-    if (!avg) return "—";
-    if (att[c] && !(avg[league.stats.indexOf(att[c])] > 0)) return "—";
-    const v = categoryValue(league.stats, avg, c);
-    return c.includes("%") ? `${(v * 100).toFixed(0)}%` : v.toFixed(1);
-  };
-  const rows = league.categories
-    .map((c, i) => ({ c, before: pBefore[i], after: pAfter[i], d: pAfter[i] - pBefore[i] }))
-    .sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
-  const moved = rows.filter((r) => Math.abs(r.d) >= 0.01);
-  const still = rows.filter((r) => Math.abs(r.d) < 0.01).map((r) => r.c);
-  const pct = (p: number) => `${(p * 100).toFixed(1)}%`;
-  const chg = (d: number) => `${d > 0 ? "+" : "−"}${Math.abs(d * 100).toFixed(1)}%`;
-  const last = (n: string) => n.split(" ").slice(-1)[0];
-  const gamesText = (g: number) => `${g > 0 ? "+" : g < 0 ? "−" : "±"}${Math.abs(g)} game${Math.abs(g) === 1 ? "" : "s"}`;
-  return (
-    <details className="pl-impact">
-      <summary>Impact</summary>
-      <p className="pl-impact-line">
-        {add.name} {gamesText(add.games)}
-        {drop && ` · ${drop.name} ${gamesText(-drop.games)}`}
-      </p>
-      {moved.length > 0 ? (
-        <table className="pl-impact-table">
-          <thead>
-            <tr>
-              <th>Cat</th>
-              <th className="num">
-                {last(add.name)}
-                {drop ? ` / ${last(drop.name)}` : ""}
-              </th>
-              <th className="num">Win</th>
-              <th className="num">Change</th>
-            </tr>
-          </thead>
-          <tbody>
-            {moved.map((r) => (
-              <tr key={r.c}>
-                <td className="pl-impact-cat">{r.c}</td>
-                <td className="num mono">
-                  {perGame(add.avg, r.c)}
-                  {drop ? ` / ${perGame(drop.avg, r.c)}` : ""}
-                </td>
-                <td className="num mono">{pct(r.after)}</td>
-                <td className={`num mono ${r.d > 0 ? "pl-impact-up" : "pl-impact-down"}`}>{chg(r.d)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p className="pl-impact-line">No category changes by a point or more.</p>
-      )}
-      {still.length > 0 && moved.length > 0 && <p className="pl-impact-still">No change: {still.join(", ")}</p>}
-    </details>
-  );
 }

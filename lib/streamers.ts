@@ -92,14 +92,16 @@ export interface StreamerOptions {
   /** Charge each drop for the weeks after this one (see SeasonHorizon). */
   horizon?: SeasonHorizon;
   /**
-   * SCENARIOS (owner, 2026-12-20). `onlyAdd`: score just this free agent. `onlyDrop`:
-   * score every pickup against just this roster player (protected or not, since you
-   * picked him) and no open spot. `allDrops`: one row per (pickup, drop) pair instead of
-   * each pickup's best drop - "if I add X, what does each drop cost?".
+   * How each pickup's drop is chosen (owner, 2026-12-20 rework):
+   *   net  - most this week after the season cost (the default, as before)
+   *   week - most this week
+   *   safe - most this week among drops that cost nothing over the season (the pickup is
+   *          at least as good long term, or an open spot); a pickup with no such drop is
+   *          left out.
    */
-  onlyAdd?: string;
+  pick?: "net" | "week" | "safe";
+  /** Score every pickup against this one roster player only (protected or not). */
   onlyDrop?: string;
-  allDrops?: boolean;
 }
 
 /**
@@ -179,9 +181,8 @@ export function analyzeStreamers(
     limit = Infinity,
     daily,
     horizon,
-    onlyAdd,
+    pick = "net",
     onlyDrop,
-    allDrops = false,
   } = options;
   ptsIdx = league.stats.indexOf("PTS");
 
@@ -193,9 +194,7 @@ export function analyzeStreamers(
     ? roster.filter((p) => p.name === onlyDrop)
     : roster.filter((p) => !untouchables.has(p.name));
   const openSpot = hasOpenSpot && !onlyDrop;
-  const candidates = league.freeAgents.filter(
-    (fa) => fa.gamesLeft > 0 && (!onlyAdd || fa.name === onlyAdd)
-  );
+  const candidates = league.freeAgents.filter((fa) => fa.gamesLeft > 0);
   if (candidates.length === 0 || (droppable.length === 0 && !openSpot)) {
     return { baseline, results: [] };
   }
@@ -243,7 +242,6 @@ export function analyzeStreamers(
       : null;
     let best: StreamerResult | null = null;
     let bestMine: Moments | null = null;
-    const every: StreamerResult[] = [];
 
     const evaluate = (drop: PlayerRow | null) => {
       let mine = teamMoments;
@@ -293,10 +291,9 @@ export function analyzeStreamers(
       // one that helps this week most — that is how Edwards kept being picked.
       const seasonCost = drop ? seasonCostOf(drop, fa) : 0;
       const net = deltaCats - seasonCost;
-      if (allDrops) {
-        every.push({ add: fa, drop, deltaCats, seasonCost, net, deltaWinPct: 0, win: 0, netGames, weekMoments: mine });
-      }
-      if (!best || net > best.net) {
+      if (pick === "safe" && seasonCost > 1e-9) return;
+      const better = !best || (pick === "net" ? net > best.net : deltaCats > best.deltaCats);
+      if (better) {
         best = { add: fa, drop, deltaCats, seasonCost, net, deltaWinPct: 0, win: 0, netGames, weekMoments: mine };
         bestMine = mine;
       }
@@ -304,18 +301,13 @@ export function analyzeStreamers(
 
     if (openSpot) evaluate(null);
     for (const d of droppable) evaluate(d);
-    if (allDrops) {
-      for (const r of every) {
-        const win = matchupOutcome(league, r.weekMoments, oppMoments).win;
-        results.push({ ...r, win, deltaWinPct: (win - base.win) * 100 });
-      }
-    } else if (best && bestMine) {
+    if (best && bestMine) {
       const win = matchupOutcome(league, bestMine, oppMoments).win;
       results.push({ ...(best as StreamerResult), win, deltaWinPct: (win - base.win) * 100 });
     }
   }
 
-  results.sort((a, b) => b.net - a.net);
+  results.sort((a, b) => (pick === "net" ? b.net - a.net : b.deltaCats - a.deltaCats));
   return { baseline, results: results.slice(0, limit) };
 }
 

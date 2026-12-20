@@ -9264,70 +9264,66 @@ table.sheet.st-table .sort-caret:not(.on) { display: none; }
   background: url("/logo-mark-winter.png") no-repeat 0 0 / 100% 100%;
 }
 
-/* ------------------------------------------- scenarios: Streamers + Week Planner
-   (owner, 2026-12-20: "hard to get numbers and answers from"). The question goes on top,
-   the answer (call, tiles, category table) under it, the full list last. */
+/* ---------------------------------------------- Streamers + Week Planner rework
+   (owner, 2026-12-20: "hard to get numbers and answers from"). Each section leads with
+   one answer card: the call, four same-size tiles, what it does by category. */
 
-/* Pickable rows: a click or Enter shows that move's numbers above the table. */
+.sx-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--cobalt);
+  border-radius: 10px;
+  padding: 0.8rem 1rem 0.7rem;
+  margin: 0.6rem 0 0.9rem;
+}
+.sx-card.sx-hold { border-left-color: var(--clay); }
+.sx-card-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; min-height: 1.6rem; }
+.sx-card-head .eyebrow { margin: 0; }
+.sx-call { margin: 0.25rem 0 0; font-size: 1.02rem; font-weight: 600; line-height: 1.45; text-wrap: pretty; }
+.sx-meta { font-weight: 400; font-size: 0.78rem; color: var(--ink-3); }
+.sx-protect { margin-left: 0.5rem; vertical-align: 1px; }
+.metrics.sx-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0.7rem 0 0.6rem; }
+.sx-note { margin: 0.35rem 0 0; font-size: 0.76rem; color: var(--ink-3); }
+.sx-note:empty { display: none; }
+
+.hh { margin: 0.2rem 0 0; font-size: 0.8rem; line-height: 1.45; }
+.hh-l { color: var(--ink-2); font-weight: 600; }
+.hh-up { color: var(--good); }
+.hh-down { color: var(--bad); }
+.hh-sep { color: var(--ink-3); }
+
+.sx-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem 1rem;
+  margin: 0 0 0.7rem;
+}
+.sx-ctl { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.sx-ctl > .eyebrow { margin: 0; }
+.sx-ctl .field { min-width: 180px; }
+.sx-safe { align-self: center; }
+.sx-more { position: relative; align-self: center; }
+.sx-more > summary { cursor: pointer; font-size: 0.82rem; font-weight: 600; color: var(--ink-2); list-style: none; padding: 0.3rem 0; }
+.sx-more > summary::-webkit-details-marker { display: none; }
+.sx-more > summary::after { content: " ▾"; color: var(--ink-3); }
+.sx-more[open] > summary::after { content: " ▴"; }
+.sx-more-body { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.6rem 1rem; padding-top: 0.4rem; }
+.pl-actions-row { align-items: center; }
+.pl-preview { margin: 0.1rem 0 0; font-size: 0.78rem; color: var(--ink-2); }
+.pl-move .hh { font-size: 0.74rem; }
+
+/* Pickable rows: a click or Enter shows that move in the answer card. */
 table.sheet tr.row-pick { cursor: pointer; }
-table.sheet tr.row-pick:hover td { background: var(--surface-2, #f1efe9); }
+table.sheet tr.row-pick:hover td { background: var(--surface-2); }
 table.sheet tr.row-pick:focus-visible { outline: 2px solid var(--cobalt); outline-offset: -2px; }
 table.sheet tr.row-sel td { background: var(--cobalt-soft); }
 table.sheet tr.row-sel td:first-child { box-shadow: inset 3px 0 0 var(--cobalt); }
 
-.sx-ask {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0.75rem 1.25rem;
-  margin: 0.6rem 0 0.75rem;
-}
-.sx-field { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
-.sx-field > .eyebrow { margin: 0; }
-.sx-grow { flex: 1 1 260px; max-width: 460px; }
-.sx-pick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 0.4rem; }
-.sx-filters { margin-top: 0; }
-
-.sx-answer { margin: 0.4rem 0 1.2rem; }
-.sx-sel { margin: 0.2rem 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.4rem; }
-.sx-sel .eyebrow { margin: 0 0.35rem 0 0; }
-.sx-reset { margin-left: auto; }
-.metrics.sx-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0.6rem 0 0.9rem; }
-
-.sx-h { margin: 1.1rem 0 0.4rem; font-size: 0.95rem; text-wrap: balance; }
-.sx-h-sub { font-weight: 400; font-size: 0.78rem; color: var(--ink-3); }
-
-/* CategoryImpact: each category's win chance before and after a scenario. */
-.ci { max-width: 520px; }
-.ci-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
-.ci-head .eyebrow { margin: 0; }
-.ci-tally { font-size: 0.78rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.ci-table { border-collapse: collapse; width: 100%; margin-top: 0.35rem; font-size: 0.82rem; }
-.ci-table th { font-size: 0.66rem; font-weight: 600; color: var(--ink-3); padding: 0.2rem 0.45rem; text-align: left; }
-.ci-table th.num, .ci-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
-.ci-table td { padding: 0.22rem 0.45rem; border-top: 1px solid var(--line-2); }
-.ci-cat { font-weight: 600; }
-.ci-need .ci-cat { color: var(--cobalt); }
-.ci-up { color: var(--good); font-weight: 700; }
-.ci-down { color: var(--bad); font-weight: 700; }
-.ci-flat { color: var(--ink-3); }
-.ci-still { margin: 0.35rem 0 0; color: var(--ink-3); font-size: 0.74rem; }
-
-/* Week Planner: the plans in this week's book, and the table that compares them. */
-.pl-plans { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.6rem 0 0.75rem; }
-.pl-compare-wrap { max-width: 620px; margin: 0 0 1rem; }
-.pl-compare { width: 100%; font-size: 0.82rem; }
-.pl-compare td.num, .pl-compare th.num { text-align: right; font-variant-numeric: tabular-nums; }
-.pl-compare-base td { color: var(--ink-2); }
-.pl-cmp-d { color: var(--ink-3); font-size: 0.72rem; margin-left: 0.2rem; }
-.pl .ci { margin: 0 0 1.2rem; }
-
 @media (max-width: 767px) {
-  .metrics.sx-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .sx-ask { gap: 0.6rem; }
-  .sx-ask .segmented { max-width: 100%; overflow-x: auto; }
-  .sx-grow { max-width: none; flex-basis: 100%; }
-  .sx-pick { grid-template-columns: 1fr; }
-  .sx-reset { margin-left: 0; }
-  .ci { max-width: none; }
+  .metrics.sx-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sx-controls { gap: 0.5rem 0.75rem; }
+  .sx-ctl { flex: 1 1 140px; }
+  .sx-ctl .field { min-width: 0; width: 100%; }
+  .sx-more { flex-basis: 100%; }
 }
