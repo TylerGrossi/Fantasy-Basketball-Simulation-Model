@@ -97,9 +97,14 @@ function useGameDay(ids: number[], games: string[], enabled: boolean) {
     // `games`: every play of the picked games, not just the slate's newest.
     const url = `/api/gameday?ids=${key}${picked ? `&games=${picked}` : ""}`;
     let t: ReturnType<typeof setTimeout> | undefined;
+    let busy = false;
     // Rescheduled after each response rather than on a fixed interval, so the rate
     // follows the slate: every 10s while any game is in progress, 30s otherwise.
     const load = async () => {
+      // Hidden tab: no request (each one is a Vercel function run); the listener below
+      // reloads the moment the tab is shown again.
+      if (document.hidden) return;
+      busy = true;
       let inPlay = false;
       try {
         const res = await fetch(url, { cache: "no-store" });
@@ -113,12 +118,21 @@ function useGameDay(ids: number[], games: string[], enabled: boolean) {
       } catch {
         if (alive) setError(true);
       }
+      busy = false;
       if (alive) t = setTimeout(load, inPlay ? GAMEDAY_LIVE_MS : GAMEDAY_MS);
     };
+    const onVisible = () => {
+      // `busy`: a read already in flight schedules the next one itself.
+      if (document.hidden || !alive || busy) return;
+      clearTimeout(t);
+      void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     void load();
     return () => {
       alive = false;
       clearTimeout(t);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [key, picked, enabled]);
   return { data, error };
@@ -143,6 +157,7 @@ function useAheadSlots(day: string | null, teams: number[], enabled: boolean) {
     if (!enabled || !day) return;
     let alive = true;
     const load = async () => {
+      if (document.hidden) return; // hidden tab: skip, the next tick after it is shown reads
       try {
         const res = await fetch(`/api/lineup?day=${day}&teams=${key}`, { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));

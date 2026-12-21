@@ -236,9 +236,20 @@ interface Poller {
   listeners: Set<(r: LiveResult) => void>;
   last: LiveResult | null;
   timer: ReturnType<typeof setInterval>;
+  refresh: () => Promise<void>;
 }
 
 const pollers = new Map<string, Poller>();
+
+/* A tab left open in the background kept polling ESPN through /api/live all day, and every
+   poll is a Vercel function run on the free plan's CPU allowance. Polls now skip while the
+   tab is hidden, and every poller catches up the moment it is shown again. */
+const pageHidden = () => typeof document !== "undefined" && document.hidden;
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) pollers.forEach((p) => void p.refresh());
+  });
+}
 
 /**
  * Join (or start) the poller for one matchup. The first subscriber starts the fetch loop,
@@ -256,8 +267,9 @@ function subscribe(
 ): () => void {
   let p = pollers.get(key);
   if (!p) {
-    const poller: Poller = { listeners: new Set(), last: primed, timer: 0 as never };
+    const poller: Poller = { listeners: new Set(), last: primed, timer: 0 as never, refresh: async () => {} };
     const refresh = async () => {
+      if (pageHidden()) return;
       let r: LiveResult;
       try {
         // Under a minute between polls (Game Day): ask for the route's shorter cache.
@@ -275,6 +287,7 @@ function subscribe(
       poller.last = r;
       poller.listeners.forEach((l) => l(r));
     };
+    poller.refresh = refresh;
     poller.timer = setInterval(refresh, refreshMs);
     pollers.set(key, poller);
     p = poller;
