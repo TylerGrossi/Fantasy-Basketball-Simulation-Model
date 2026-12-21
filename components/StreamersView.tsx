@@ -1,29 +1,32 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { AcquisitionSummary, LeagueData, Matchup } from "@/lib/league";
-import { sideMoments, winPctText } from "@/lib/league";
-import { analyzeStreamers, type StreamerResult } from "@/lib/streamers";
-import { gamesPerWeek, makeSeasonEngine, packCurrent, pickupPlayer, type SeasonPack } from "@/lib/seasonOdds";
+import { analyzeStreamers } from "@/lib/streamers";
+import { evaluatePlan } from "@/lib/planner";
+import { matchupOutcome } from "@/lib/probability";
+import { gamesPerWeek, type SeasonPack } from "@/lib/seasonOdds";
 import { dayLabel } from "@/lib/dates";
-import { useMoveWindow } from "@/lib/useMoveWindow";
-import { useProjectedSides } from "@/lib/useLiveSides";
-import { useSettings } from "@/lib/useSettings";
+import { usePlanPrep } from "@/lib/usePlanPrep";
+import { tryouts, useTryouts } from "@/lib/tryouts";
 import LiveBadge from "./LiveBadge";
 import PlayerLink from "./PlayerLink";
-import MultiSelect from "./MultiSelect";
-import HelpsHurts from "./HelpsHurts";
-import SortableTable, { type SortCol, type SortRow } from "./SortableTable";
 
 /**
- * STREAMERS, reworked from scratch (owner, 2026-12-20: "hard to get numbers and answers
- * from"). One answer on top - the best move, or the one you are testing - with four
- * numbers and what it does by category. Under it, a short table of every pickup; tap a
- * row to test that move. Three controls: find a pickup, choose who to drop, and which
- * days he must play. Everything is ranked one way: this week's expected categories.
+ * STREAMERS as a schedule (owner, 2026-12-20, third rework: "I like the schedule, but I
+ * don't like the way we test people"; no KPI tiles, no category table).
  *
- * "Keep my season safe" (on by default) only drops a player the pickup is at least as
- * good as over the rest of the season - the job the old Season / Net columns did.
+ * Built the way the schedule-grid tools work (Hashtag Basketball's streaming grid,
+ * Basketball Monster / Rotowire schedule grids): days across the top, one free agent per
+ * row, and each day's cell says whether he would START for you that night. The day
+ * headers carry your open lineup spots, so the light nights are the first thing you see;
+ * tapping a day keeps only the players who play it. Each row ends in two numbers (starts
+ * gained, win chance change), the drop that makes room, and Try, which puts him on the
+ * Week Planner's grid to test against your roster (lib/tryouts.ts).
+ *
+ * Every number comes from the planner engine (lib/planner.ts evaluatePlan), so a row here
+ * and the same try-out on the planner always agree. analyzeStreamers only picks each
+ * pickup's drop.
  */
 
 interface Props {
@@ -35,31 +38,12 @@ interface Props {
   live?: boolean;
   /** This matchup's acquisitions, used of allowed. */
   acq?: AcquisitionSummary;
-  /** The season engine's inputs for the playoff odds (lib/seasonOdds.ts). */
+  /** The season engine's inputs (a typical week's games, for the season guard). */
   season?: SeasonPack | null;
 }
 
-const COLS: SortCol[] = [
-  { key: "add", label: "Pickup", title: "The free agent to pick up, and his NBA team." },
-  { key: "days", label: "Plays", title: "The days he plays from the first day a move made now counts." },
-  {
-    key: "games",
-    label: "Games",
-    num: true,
-    title: "Change in games your lineup actually starts this week: his starts, minus the drop's, minus any starter he pushes to the bench.",
-  },
-  { key: "win", label: "Win", num: true, title: "Change in your chance of winning this matchup, in percentage points." },
-  {
-    key: "cats",
-    label: "Cats",
-    num: true,
-    title: "Change in categories you are expected to win this matchup. +0.30 is about a third of a category.",
-  },
-  { key: "drop", label: "Drop", title: "Who he replaces." },
-];
-
-const BEST = "__best";
-const OPEN = "__open";
+const PAGE = 25;
+type SortKey = "win" | "starts";
 
 export default function StreamersView({
   league,
@@ -70,138 +54,77 @@ export default function StreamersView({
   acq,
   season,
 }: Props) {
-  // The gauge's sides and lineup rule, so "no move" here is the win probability's number.
-  const { live, you, opp, rule } = useProjectedSides(league, matchup, isHome, teamId, liveEnabled);
-  const [settings, updateSettings] = useSettings();
+  const { live, you, rule, settings, win, youMoments, oppMoments, ir, prep } = usePlanPrep(
+    league,
+    matchup,
+    isHome,
+    teamId,
+    liveEnabled
+  );
+  const tried = useTryouts();
   const protect = useMemo(() => new Set(settings.untouchables), [settings.untouchables]);
-  const youMoments = useMemo(() => sideMoments(you, live.you), [you, live.you]);
-  const oppMoments = useMemo(() => sideMoments(opp, live.opp), [opp, live.opp]);
 
-  // Today, ESPN's roster lock and the days a move made now still affects (shared with the
-  // Week Planner, lib/useMoveWindow.ts).
-  const { today, rosterLocked, dates: moveDates, teams, slots } = useMoveWindow(league, live.gameLeft);
-  const gameDates = (nbaTeam: string): string[] =>
-    Object.keys(league.weekSchedule?.teams[nbaTeam] ?? {})
-      .filter((d) => !today || d > today || (d === today && !rosterLocked))
-      .sort();
-
-  // Free agents: anyone on either live roster is gone, whatever the (older) export says,
-  // and games left are cut to the days a move made now can still use.
-  const pickupLeague = useMemo(() => {
-    const taken = new Set([...(live.youToday ?? []), ...(live.oppToday ?? [])].map((t) => t.name));
-    const pool = league.freeAgents.filter((fa) => !taken.has(fa.name));
-    if (!today || !league.weekSchedule) return { ...league, freeAgents: pool };
-    return {
-      ...league,
-      freeAgents: pool.map((fa) =>
-        league.weekSchedule!.teams[fa.nbaTeam]
-          ? { ...fa, gamesLeft: Math.min(fa.gamesLeft, gameDates(fa.nbaTeam).length) }
-          : fa
-      ),
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [league, today, rosterLocked, live.youToday, live.oppToday]);
-  const daily = useMemo(
-    () => (league.weekSchedule ? { dates: moveDates, teams, slots, rule } : undefined),
-    [league.weekSchedule, moveDates, teams, slots, rule]
-  );
-  const horizon = useMemo(
-    () => ({
-      weeks: Math.max(0, (league.regularSeasonWeeks ?? 0) - league.period),
-      gamesPerWeek: season ? gamesPerWeek(season.inputs) : 3.5,
-    }),
-    [league.regularSeasonWeeks, league.period, season]
-  );
-  // An IR-slot player frees no bench spot, so he is never a drop.
-  const irSlot = useMemo(
-    () => new Set((live.youToday ?? []).filter((t) => t.slot === 13).map((t) => t.name)),
-    [live.youToday]
-  );
-
-  // ---- the three controls (+ the season guard) ----
   const [query, setQuery] = useState("");
-  const [dropChoice, setDropChoice] = useState(BEST);
-  const [pickedDays, setPickedDays] = useState<string[]>([]);
+  const [days, setDays] = useState<string[]>([]);
   const [safe, setSafe] = useState(true);
-  const dropChoices = useMemo(
-    () =>
-      [...you.players]
-        .filter((p) => !irSlot.has(p.name))
-        .sort((a, b) => (a.value ?? 0) - (b.value ?? 0)),
-    [you.players, irSlot]
-  );
-  const drop = dropChoice === OPEN || dropChoices.some((p) => p.name === dropChoice) ? dropChoice : BEST;
+  const [sort, setSort] = useState<SortKey>("win");
+  const [all, setAll] = useState(false);
 
-  const { baseline, results } = useMemo(() => {
-    const noDrop = new Set([...protect, ...irSlot]);
-    const opts =
-      drop === OPEN
-        ? { hasOpenSpot: true, untouchables: new Set(you.players.map((p) => p.name)) }
-        : drop === BEST
-          ? { hasOpenSpot: settings.hasOpenSpot, untouchables: noDrop }
-          : { onlyDrop: drop };
-    return analyzeStreamers(pickupLeague, you.players, youMoments, oppMoments, {
-      ...opts,
-      daily,
-      horizon,
-      // A drop you chose yourself is yours to judge, so the season guard is off for it.
-      pick: safe && drop === BEST ? "safe" : "week",
+  // No moves: the plan engine's own baseline, the same one the Week Planner starts from.
+  const base = useMemo(() => evaluatePlan(prep, []), [prep]);
+  const baseWin = useMemo(() => matchupOutcome(league, base.moments, oppMoments).win, [league, base.moments, oppMoments]);
+  const open = (d: string) => {
+    const x = base.perDay.find((p) => p.date === d);
+    return x ? Math.max(0, win.slots - x.started) : 0;
+  };
+
+  // Each pickup's drop: the most this week, among drops that cost nothing over the season
+  // when "Keep my season safe" is on (lib/streamers.ts pick).
+  const picks = useMemo(() => {
+    const poolNames = new Set(prep.pool.keys());
+    const candidates = { ...league, freeAgents: league.freeAgents.filter((f) => poolNames.has(f.name)) };
+    return analyzeStreamers(candidates, you.players, youMoments, oppMoments, {
+      hasOpenSpot: settings.hasOpenSpot,
+      untouchables: new Set([...protect, ...ir]),
+      daily: { dates: win.dates, teams: win.teams, slots: win.slots, rule },
+      horizon: {
+        weeks: Math.max(0, (league.regularSeasonWeeks ?? 0) - league.period),
+        gamesPerWeek: season ? gamesPerWeek(season.inputs) : 3.5,
+      },
+      pick: safe ? "safe" : "week",
+    }).results;
+  }, [league, prep.pool, you.players, youMoments, oppMoments, settings.hasOpenSpot, protect, ir, win.dates, win.teams, win.slots, rule, season, safe]);
+
+  // The schedule rows: each pickup with his drop, scored by the planner from the first day
+  // a move made now counts.
+  const rows = useMemo(() => {
+    const first = win.dates[0];
+    if (!first) return [];
+    return picks.map((r) => {
+      const e = evaluatePlan(prep, [{ id: "", kind: "add", date: first, add: r.add.name, drop: r.drop?.name ?? null }]);
+      const me = e.rows.find((x) => x.name === r.add.name);
+      return {
+        name: r.add.name,
+        team: r.add.nbaTeam,
+        drop: r.drop?.name ?? null,
+        plays: me?.playing ?? new Set<string>(),
+        starts: me?.starts ?? new Set<string>(),
+        gained: e.started - base.started,
+        win: matchupOutcome(league, e.moments, oppMoments).win,
+      };
     });
-  }, [pickupLeague, you.players, youMoments, oppMoments, protect, irSlot, settings.hasOpenSpot, daily, horizon, drop, safe]);
+  }, [picks, prep, base.started, league, oppMoments, win.dates]);
 
-  // Days a pickup must play (owner, 2026-10-29: Fri + Sun finds who covers both nights).
-  const dayOptions = moveDates.filter((d) => Object.values(league.weekSchedule?.teams ?? {}).some((t) => t[d]));
-  const activeDays = pickedDays.filter((d) => dayOptions.includes(d));
-  const onDays = activeDays.length
-    ? results.filter((r) => {
-        const plays = new Set(gameDates(r.add.nbaTeam));
-        return activeDays.every((d) => plays.has(d));
-      })
-    : results;
   const q = foldName(query.trim());
-  const listed = q ? onDays.filter((r) => foldName(r.add.name).includes(q)) : onDays;
+  const filtered = rows
+    .filter((r) => days.every((d) => r.plays.has(d)))
+    .filter((r) => !q || foldName(r.name).includes(q))
+    .sort((a, b) =>
+      sort === "starts" ? b.gained - a.gained || b.win - a.win : b.win - a.win || b.gained - a.gained
+    );
+  const shown = all || q ? filtered : filtered.slice(0, PAGE);
 
-  // ---- the answer: the move you tapped, else the best one ----
-  const [picked, setPicked] = useState<string | null>(null);
-  const best = onDays[0];
-  const tested = onDays.find((r) => keyOf(r) === picked);
-  const shown = tested ?? best;
-  const isTest = !!tested && tested !== best;
-  const addsLeft = acq ? Math.max(0, acq.max - acq.used) : null;
-
-  // Playoff odds for the move on screen only: the season engine, base and with the move.
-  const engine = useMemo(() => (season ? makeSeasonEngine(league, season.inputs) : null), [season, league]);
-  const [odds, setOdds] = useState<{ key: string; base: number; after: number } | null>(null);
-  const shownKey = shown ? keyOf(shown) : "";
-  useEffect(() => {
-    if (!engine || !season || !shown) return;
-    const timer = setTimeout(() => {
-      const exportSides = packCurrent(season);
-      const oppId = matchup.homeId === teamId ? matchup.awayId : matchup.homeId;
-      const future = league.period > season.inputs.currentWeek;
-      const playoff = (o: ReturnType<typeof engine.run>) => o.get(teamId)?.playoff ?? 0;
-      const base = playoff(engine.run({ current: future ? exportSides : { ...exportSides, [teamId]: youMoments, [oppId]: oppMoments } }));
-      const nextWeek = future ? league.period : season.inputs.currentWeek + 1;
-      const add = pickupPlayer(
-        season.inputs,
-        { name: shown.add.name, nbaTeam: shown.add.nbaTeam, avg: shown.add.avg, value: shown.add.value ?? season.players[shown.add.name]?.value ?? 0 },
-        nextWeek
-      );
-      const after = playoff(
-        engine.run({
-          current: future ? exportSides : { ...exportSides, [teamId]: shown.weekMoments, [oppId]: oppMoments },
-          changes: [{ teamId, drop: shown.drop ? [shown.drop.name] : [], add: [add], ...(future ? { fromWeek: league.period } : {}) }],
-        })
-      );
-      setOdds({ key: shownKey, base, after });
-    }, 0);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, shownKey, youMoments, oppMoments]);
-  const shownOdds = odds && odds.key === shownKey ? odds : null;
-
-  const anyGamesLeft = pickupLeague.freeAgents.some((f) => f.gamesLeft > 0);
-  if (!anyGamesLeft) {
+  if (!league.weekSchedule || win.dates.length === 0 || rows.length === 0) {
     return (
       <>
         <LiveBadge {...live} generatedAt={league.generatedAt} />
@@ -213,199 +136,133 @@ export default function StreamersView({
     );
   }
 
-  const signed = (v: number, dp: number) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(dp)}`;
-  const tone = (v: number) => (v > 0.005 ? "var(--good)" : v < -0.005 ? "var(--bad)" : undefined);
-  const weekdays = (team: string) => gameDates(team).map((d) => dayLabel(d).split(" ")[0]).join(" ");
-  const noGain = !isTest && (!shown || shown.deltaCats <= 0);
-  const outOfAdds = addsLeft === 0;
+  const toggleDay = (d: string) => setDays((xs) => (xs.includes(d) ? xs.filter((x) => x !== d) : [...xs, d]));
+  const pts = (w: number) => {
+    const v = Math.round((w - baseWin) * 1000) / 10;
+    return `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(1)}`;
+  };
+  const addsLeft = acq ? Math.max(0, acq.max - acq.used) : null;
 
   return (
     <>
       <LiveBadge {...live} generatedAt={league.generatedAt} />
+      <div className="fs-bar">
+        <input
+          type="search"
+          className="field fs-search"
+          placeholder="Find a free agent"
+          aria-label="Find a free agent"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <label className="check" title="Only drop a player the pickup is at least as good as over the rest of the season">
+          <input type="checkbox" checked={safe} onChange={(e) => setSafe(e.target.checked)} />
+          Keep my season safe
+        </label>
+        <span className="fs-meta">
+          {addsLeft != null && `${addsLeft} add${addsLeft === 1 ? "" : "s"} left this week · `}
+          {win.rosterLocked ? "today is locked · " : ""}
+          tap a day to filter
+        </span>
+      </div>
 
-      <div className={`sx-card${noGain || outOfAdds ? " sx-hold" : ""}`}>
-        <div className="sx-card-head">
-          <span className="eyebrow">{isTest ? "Testing" : "Best move this week"}</span>
-          {isTest && (
-            <button type="button" className="dg-btn sm" onClick={() => setPicked(null)}>
-              Back to best move
-            </button>
-          )}
-        </div>
-        {!shown ? (
-          <p className="sx-call">No free agent fits those filters.</p>
-        ) : (
-          <>
-            <p className="sx-call">
-              {noGain ? "No move helps this week. Closest: " : ""}
-              Add <PlayerLink name={shown.add.name} />{" "}
-              <span className="sx-meta">
-                {shown.add.nbaTeam} · {weekdays(shown.add.nbaTeam) || "no games"}
-              </span>
-              {shown.drop ? (
-                <>
-                  , drop <PlayerLink name={shown.drop.name} />
-                  {!protect.has(shown.drop.name) && (
+      <div className="table-scroll">
+        <table className="sheet fs-table">
+          <thead>
+            <tr>
+              <th className="fs-name">Free agent</th>
+              {win.dates.map((d) => {
+                const n = open(d);
+                const on = days.includes(d);
+                return (
+                  <th key={d} className="fs-day">
                     <button
                       type="button"
-                      className="dg-btn sm sx-protect"
-                      title="Never suggest dropping him again (shared with the Week Planner and Settings)"
-                      onClick={() => {
-                        updateSettings({ untouchables: [...settings.untouchables, shown.drop!.name] });
-                        setPicked(null);
-                      }}
+                      className={`fs-dayb${on ? " on" : ""}${n > 0 ? " has-open" : ""}`}
+                      aria-pressed={on}
+                      title={`${n} open lineup spot${n === 1 ? "" : "s"} for you on ${dayLabel(d)}. Tap to show only players with a game that day.`}
+                      onClick={() => toggleDay(d)}
                     >
-                      Protect {shown.drop.name}
+                      <span>{dayLabel(d).split(" ")[0]}</span>
+                      <span className="fs-open">{n > 0 ? `${n} open` : "full"}</span>
                     </button>
-                  )}
-                </>
-              ) : (
-                " into your open spot"
-              )}
-            </p>
-            <div className="metrics metrics-slim sx-tiles">
-              <Tile
-                label="Win chance"
-                value={winPctText(shown.win)}
-                sub={`${signed(shown.deltaWinPct, 1)} pts`}
-                color={tone(shown.deltaWinPct)}
-              />
-              <Tile
-                label="Expected cats"
-                value={(baseline.expectedCats + shown.deltaCats).toFixed(2)}
-                sub={signed(shown.deltaCats, 2)}
-                color={tone(shown.deltaCats)}
-              />
-              <Tile
-                label="Games started"
-                value={signed(shown.netGames, Number.isInteger(shown.netGames) ? 0 : 1)}
-                sub="this week"
-                color={tone(shown.netGames)}
-              />
-              <Tile
-                label="Playoff odds"
-                value={shownOdds ? `${shownOdds.after.toFixed(1)}%` : season ? "…" : "—"}
-                sub={shownOdds ? `${signed(shownOdds.after - shownOdds.base, 1)} pts` : ""}
-                color={shownOdds ? tone(shownOdds.after - shownOdds.base) : undefined}
-              />
-            </div>
-            <HelpsHurts league={league} before={youMoments} after={shown.weekMoments} opp={oppMoments} />
-            <p className="sx-note">
-              {acq ? `${acq.used} of ${acq.max} adds used this week${outOfAdds ? ", none left" : ""}. ` : ""}
-              {rosterLocked ? "Today's games have started, so a move counts from tomorrow. " : ""}
-              {shown.drop && shown.seasonCost > 0.005
-                ? `${shown.drop.name} is the better player over the season (${signed(-shown.seasonCost, 2)} cats).`
-                : ""}
-            </p>
-          </>
-        )}
-      </div>
-
-      <div className="sx-controls">
-        <label className="sx-ctl">
-          <span className="eyebrow">Find a pickup</span>
-          <input
-            type="search"
-            className="field"
-            placeholder="Name"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        <label className="sx-ctl">
-          <span className="eyebrow">Drop</span>
-          <select
-            className="field field-select"
-            value={drop}
-            onChange={(e) => {
-              setDropChoice(e.target.value);
-              setPicked(null);
-            }}
-          >
-            <option value={BEST}>Best drop for each</option>
-            <option value={OPEN}>Open roster spot</option>
-            {dropChoices.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.name}
-                {protect.has(p.name) ? " (protected)" : ""}
-              </option>
+                  </th>
+                );
+              })}
+              <th className="num">
+                <button type="button" className="th-sort" onClick={() => setSort("starts")} title="Games he adds to your lineup, after the drop and anyone he pushes to the bench">
+                  Starts{sort === "starts" ? " ▾" : ""}
+                </button>
+              </th>
+              <th className="num">
+                <button type="button" className="th-sort" onClick={() => setSort("win")} title={`Change in your chance of winning this matchup, in points (now ${(baseWin * 100).toFixed(1)}%)`}>
+                  Win{sort === "win" ? " ▾" : ""}
+                </button>
+              </th>
+              <th className="fs-drop">Drops</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.name}>
+                <td className="fs-name">
+                  <PlayerLink name={r.name} /> <span className="fs-team">{r.team}</span>
+                </td>
+                {win.dates.map((d) => {
+                  const opp = win.teams[r.team]?.[d];
+                  const cls = !opp ? "fs-none" : r.starts.has(d) ? "fs-start" : "fs-sit";
+                  return (
+                    <td
+                      key={d}
+                      className={`fs-cell ${cls}`}
+                      title={!opp ? "No game" : r.starts.has(d) ? `Starts for you vs ${opp}` : `Plays vs ${opp}, but your lineup is full`}
+                    >
+                      {opp ?? ""}
+                    </td>
+                  );
+                })}
+                <td className={`num mono ${r.gained > 0 ? "fs-up" : r.gained < 0 ? "fs-down" : ""}`}>
+                  {r.gained > 0 ? "+" : ""}
+                  {r.gained}
+                </td>
+                <td className={`num mono ${r.win - baseWin > 0.0005 ? "fs-up" : r.win - baseWin < -0.0005 ? "fs-down" : ""}`}>
+                  {pts(r.win)}
+                </td>
+                <td className="fs-drop">{r.drop ?? <em>open spot</em>}</td>
+                <td className="fs-try">
+                  <button
+                    type="button"
+                    className="dg-btn sm"
+                    disabled={tried.includes(r.name)}
+                    onClick={() => {
+                      tryouts.add(r.name);
+                      document.getElementById("planner")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    }}
+                  >
+                    {tried.includes(r.name) ? "Trying" : "Try"}
+                  </button>
+                </td>
+              </tr>
             ))}
-          </select>
-        </label>
-        <div className="sx-ctl">
-          <span className="eyebrow">Must play</span>
-          <MultiSelect
-            label="Days"
-            options={dayOptions.map(dayLabel)}
-            selected={activeDays.map(dayLabel)}
-            onChange={(labels) => {
-              setPickedDays(dayOptions.filter((d) => labels.includes(dayLabel(d))));
-              setPicked(null);
-            }}
-          />
-        </div>
-        {drop === BEST && (
-          <label className="check sx-safe" title="Only drop a player the pickup is at least as good as over the rest of the season">
-            <input type="checkbox" checked={safe} onChange={(e) => setSafe(e.target.checked)} />
-            Keep my season safe
-          </label>
-        )}
+          </tbody>
+        </table>
       </div>
-
-      <SortableTable
-        scrollClassName="st-scroll"
-        className="st-table sx-table"
-        defaultKey="cats"
-        cols={COLS}
-        onRowClick={(id) => setPicked(String(id))}
-        selectedId={shown ? keyOf(shown) : null}
-        rows={listed.map(
-          (r): SortRow => ({
-            id: keyOf(r),
-            cells: {
-              add: {
-                sort: r.add.name,
-                text: r.add.name,
-                node: (
-                  <>
-                    <PlayerLink name={r.add.name} /> <span className="sx-meta">{r.add.nbaTeam}</span>
-                  </>
-                ),
-              },
-              days: {
-                sort: gameDates(r.add.nbaTeam).join(" ") || "~",
-                text: weekdays(r.add.nbaTeam) || "—",
-              },
-              games: { sort: r.netGames, text: signed(r.netGames, Number.isInteger(r.netGames) ? 0 : 1), color: tone(r.netGames) },
-              win: { sort: r.deltaWinPct, text: signed(r.deltaWinPct, 1), color: tone(r.deltaWinPct) },
-              cats: { sort: r.deltaCats, text: signed(r.deltaCats, 2), color: tone(r.deltaCats) },
-              drop: { sort: r.drop?.name ?? "", text: r.drop?.name ?? "open spot" },
-            },
-          })
-        )}
-      />
-      {listed.length === 0 && (
+      {filtered.length === 0 ? (
         <p className="caption">
-          {q ? `No free agent named "${query.trim()}" fits.` : activeDays.length ? `No free agent plays on all of ${activeDays.map(dayLabel).join(", ")}.` : "No move to show."}
+          {q ? `No free agent named "${query.trim()}" has a game left.` : `No free agent plays on all of ${days.map(dayLabel).join(", ")}.`}
         </p>
+      ) : (
+        !q &&
+        filtered.length > PAGE && (
+          <button type="button" className="dg-btn fs-more" onClick={() => setAll((v) => !v)}>
+            {all ? `Show top ${PAGE}` : `Show all ${filtered.length}`}
+          </button>
+        )
       )}
     </>
   );
 }
 
-const keyOf = (r: StreamerResult) => `${r.add.name}|${r.drop?.name ?? ""}`;
-
 /** Lower case, accents off: "jokic" finds Jokić. */
 const foldName = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-
-function Tile({ label, value, sub, color }: { label: string; value: string; sub?: string; color?: string }) {
-  return (
-    <div className="metric">
-      <div className="eyebrow">{label}</div>
-      <div className="metric-value mono" style={color ? { color } : undefined}>
-        {value}
-      </div>
-      <div className="metric-delta mono">{sub || "\u00a0"}</div>
-    </div>
-  );
-}

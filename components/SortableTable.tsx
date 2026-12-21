@@ -80,13 +80,6 @@ interface Props {
    * could not do that: the rows the client never received could never sort into view.
    */
   pageSize?: number;
-  /**
-   * Makes rows pickable (owner, 2026-12-20: Streamers' scenario rows): a click or Enter
-   * on a row calls this with its id. A click on a link inside the row only follows it.
-   */
-  onRowClick?: (id: string | number) => void;
-  /** The picked row, marked with `row-sel` and aria-selected. */
-  selectedId?: string | number | null;
 }
 
 /**
@@ -104,8 +97,6 @@ export default function SortableTable({
   className,
   scrollClassName,
   pageSize,
-  onRowClick,
-  selectedId,
 }: Props) {
   const [sort, setSort] = useState({ key: defaultKey, desc: defaultDesc });
   const [page, setPage] = useState(0);
@@ -232,30 +223,7 @@ export default function SortableTable({
         </thead>
         <tbody>
           {visible.map((r) => (
-            <tr
-              key={r.id}
-              className={
-                [r.highlight ? "row-you" : "", onRowClick ? "row-pick" : "", onRowClick && r.id === selectedId ? "row-sel" : ""]
-                  .filter(Boolean)
-                  .join(" ") || undefined
-              }
-              {...(onRowClick
-                ? {
-                    tabIndex: 0,
-                    "aria-selected": r.id === selectedId,
-                    onClick: (e: React.MouseEvent) => {
-                      if ((e.target as HTMLElement).closest("a, button")) return;
-                      onRowClick(r.id);
-                    },
-                    onKeyDown: (e: React.KeyboardEvent) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        onRowClick(r.id);
-                      }
-                    },
-                  }
-                : {})}
-            >
+            <tr key={r.id} className={r.highlight ? "row-you" : undefined}>
               {cols.map((c) => {
                 const cell = r.cells[c.key];
                 const leads = leaders[c.key]?.has(r.id) ?? false;
