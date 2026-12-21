@@ -517,6 +517,18 @@ and re-runs instantly on every toggle. Verified against an independent Python
 implementation on the real league data: identical top-10 pickups AND drops, baseline
 agreeing to 1.1e-7.
 
+**SCHEDULE-FIRST REWORK (owner, 2026-12-20, third try: "I like the schedule, but I don't
+like the way we test people"; no KPI tiles, no category table).** Modelled on the
+schedule-grid tools (Hashtag Basketball's streaming grid, Basketball Monster / Rotowire
+schedule grids, Ottoneu's schedule view). Streamers is free agents x days: each cell says if
+he would START for you that night, day headers show your open lineup spots and filter on
+tap, rows end in Starts, Win (pts) and the drop (`pick: "safe"` when "Keep my season safe"
+is on), and Try puts him on the planner grid. The Week Planner is the grid: Optimize, Clear,
+"Try a player" and Options up top, the plan as one line per move, and try-outs as dashed
+rows (day + drop selects, starts and win before -> after, Add to plan). Both read
+`lib/usePlanPrep.ts`, so every number comes from `evaluatePlan`; try-outs are shared in
+memory by `lib/tryouts.ts`.
+
 **Bench** (`lib/bench.ts`) reuses the same subtraction: play-all vs bench-all, plus a
 per-player "what if they sat" column the Streamlit version never had (it only did the
 all-or-nothing form). "Sit" means the player misses ALL remaining games in the window —
