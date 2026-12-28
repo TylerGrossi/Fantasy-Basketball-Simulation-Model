@@ -257,6 +257,27 @@ called, kept only until the TS engine has run a season.
   engine's requirements).
 - Not unified: lib/seasonSim.ts (the draft-night season sim, a frozen preseason model).
 
+### League formats (2026-12-28)
+
+Settings can switch the whole site to another scoring format: a preset, one typed in, an ESPN
+league's settings, or a Sleeper NBA league (its own teams and matchups). The pick is the
+`fbb_format` cookie. **No cookie = the owner's league, on the code path it always had:
+`league.format` is undefined and every page prints what it printed before.** Keep it that way: any
+format branch must be `if (league.format)`.
+
+- `lib/format.ts` is the one place for presets, weights, wording (`words()`) and which pages a
+  format hides (`hiddenPages()`). Never write "cats" on a page without `words()`.
+- A points league adds one stat, `FPTS`, to the end of every stat vector. It moves through the
+  same means and variances as PTS; only `matchupOutcome` treats it as the whole result. There,
+  `expectedCats` holds projected points.
+- `lib/formatLeague.ts` rebuilds the export for a format (values, standings, luck, power, odds)
+  from the same weekly totals. `lib/sleeper.ts` builds the same shape from Sleeper's API.
+- One-game weeks (Sleeper Lock-In) are `lib/oneGame.ts`: a player is worth his best use of the
+  games left, and a game is locked when it beats what waiting is worth.
+- `/api/live` and `/api/gameday` are cached by URL, so the format goes in the URL as `fmt`.
+- `npm run check:formats` rebuilds the owner's league from scratch and must match the export.
+  Run it after touching any of these files, `probability.ts`, `percentiles.ts` or `seasonOdds.ts`.
+
 ### Traps already hit here — don't repeat them
 
 - **Never guess ESPN stat ids.** A wrong id does not error, it reads as a column of
