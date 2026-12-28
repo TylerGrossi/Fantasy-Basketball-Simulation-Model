@@ -32,11 +32,11 @@ const players = unstable_cache(
       if (!name || !pos.length) continue;
       // Retired and overseas players stay out unless they still carry a team.
       if (!p.team && p.active === false) continue;
-      out[id] = { name, team: String(p.team ?? ""), pos, injury: String(p.injury_status ?? ""), espn: Number(p.espn_id) || null };
+      out[id] = { name, team: String(p.team ?? ""), pos, injury: String(p.injury_status ?? ""), espn: Number(p.espn_id) || null, age: Number(p.age) || null };
     }
     return out;
   },
-  ["sleeper-nba-players-v1"],
+  ["sleeper-nba-players-v2"],
   { revalidate: DAY }
 );
 
@@ -76,7 +76,7 @@ export async function fetchSleeper(id: string): Promise<SleeperRaw> {
   const now = Number(st.leg) || 1;
   const regular = Math.max(1, (Number(st.playoff_week_start) || 20) - 1);
   const weeks = Array.from({ length: Math.max(regular, now) }, (_, i) => i + 1);
-  const [users, rosters, playerMap, stats, matchups, moves] = await Promise.all([
+  const [users, rosters, playerMap, stats, matchups, moves, tradedPicks] = await Promise.all([
     sleeperUsers(id),
     sleeperRosters(id),
     players(),
@@ -85,6 +85,7 @@ export async function fetchSleeper(id: string): Promise<SleeperRaw> {
     Promise.all(
       weeks.filter((w) => w <= now && w > now - 6).map((w) => get<any[]>(`/league/${id}/transactions/${w}`, w === now ? 300 : DAY).catch(() => null))
     ),
+    Number(st.type) === 2 ? get<any[]>(`/league/${id}/traded_picks`, 300).catch(() => null) : null,
   ]);
   return {
     league,
@@ -92,6 +93,7 @@ export async function fetchSleeper(id: string): Promise<SleeperRaw> {
     rosters: rosters ?? [],
     matchups: Object.fromEntries(weeks.map((w, i) => [w, matchups[i] ?? []])),
     transactions: moves.flatMap((m) => m ?? []),
+    tradedPicks: tradedPicks ?? [],
     players: playerMap,
     stats,
   };

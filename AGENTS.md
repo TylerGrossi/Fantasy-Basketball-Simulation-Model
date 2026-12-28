@@ -281,6 +281,13 @@ format branch must be `if (league.format)`.
   `value` stays points above replacement inside; print it with `shownValue()` / `valueText()`. The
   points pages are `PointsRecap`, `PointsWeek`, `PointsScoring`, `SeasonPoints`, `GameSpread`; roto is
   `lib/roto.ts` and `RotoRankings`. Other category formats show only the categories they score.
+- **Dynasty trades** (`lib/dynasty.ts`, Sleeper dynasty leagues only). The Trade page shows two effects:
+  this season (the starting lineup's points) and long term (next season on, best player = 1,000).
+  A player is worth his points above the league's last starter, over the next 6 seasons, each
+  counting 75% of the one before. Ages are ESPN's (`build_data.py`), else Sleeper's. `AGING` was measured on
+  the pool's own history: +10% a year at 20, flat at 26-27, -6% at 32, -10% at 36. Picks are worth the last two
+  rookie classes by slot; 2027 slots lean 70% on roster strength, 2028 35%, 2029 on the average.
+  Against RotoWire's October 2026 top 150 (a general ranking) the order agrees at 0.77 with this season counted.
 - FPTS's `weekUncertainty` in `lib/formatLeague.ts` is set from finished weeks against the logged
   pre-week forecasts. Measure again before changing it.
 - Sleeper's `game_mode` numbers are not documented. `oneGameWeeks()` in `lib/sleeper.ts` goes by the

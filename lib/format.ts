@@ -38,6 +38,8 @@ export interface LeagueFormat {
   playoffTeams?: number;
   /** Rosters carry over: ages matter, and there is no season to save players for. */
   dynasty?: boolean;
+  /** The season being played, by the year it starts (Sleeper). */
+  season?: number;
   /** Adds allowed in a week; null = no limit. Absent = the ESPN league's own. */
   weeklyAdds?: number | null;
   /** A replacement-level player's points, by side of the ball (set by the loader). */

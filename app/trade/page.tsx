@@ -1,4 +1,5 @@
 import TradeView from "@/components/TradeView";
+import { dynastyValues } from "@/lib/dynasty";
 import { loadLeague, myTeam, trimLeague } from "@/lib/loadLeague";
 
 export default async function Page() {
@@ -9,7 +10,7 @@ export default async function Page() {
   return (
     <>
       <h1>Trade Simulator</h1>
-      <TradeView league={slim} myTeamName={me.name} />
+      <TradeView league={slim} myTeamName={me.name} dynasty={dynastyValues(league)} />
     </>
   );
 }

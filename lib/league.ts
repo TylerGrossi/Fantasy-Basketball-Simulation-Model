@@ -6,6 +6,7 @@
 import type { LeagueMeta, MatchupOutcome, Moments, StatVector } from "./probability";
 import { addMoments, matchupOutcome, RATIO_PAIRS, subtractMoments, withCurrentTotals } from "./probability";
 import { etDate } from "./dates";
+import type { DraftPick } from "./dynasty";
 
 export interface PlayerRow {
   name: string;
@@ -368,6 +369,8 @@ export interface RecentMoveRow {
 
 export interface SeasonData {
   playerPool?: PoolPlayer[];
+  /** Dynasty leagues: every tradable pick of the next three drafts and who holds it. */
+  draftPicks?: DraftPick[];
   /** Keyed by team id (string, since JSON keys are strings). */
   teamSeasonStats?: Record<string, TeamSeasonStats>;
   standings?: StandingRow[];

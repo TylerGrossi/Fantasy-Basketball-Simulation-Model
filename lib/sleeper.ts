@@ -20,6 +20,7 @@ import { VALUE_INPUTS } from "./percentiles";
 import type { SeasonInputs, SeasonPlayer } from "./seasonOdds";
 import { dayRange, etDate } from "./dates";
 import { TEAM_BASE } from "./sleeperIds";
+import type { DraftPick } from "./dynasty";
 
 
 export interface SleeperPlayer {
@@ -28,6 +29,7 @@ export interface SleeperPlayer {
   pos: string[];
   injury: string;
   espn: number | null;
+  age: number | null;
 }
 
 /** One player's season totals, the site's stat names. */
@@ -49,6 +51,8 @@ export interface SleeperRaw {
   /** By week: every finished week, this one, and what is scheduled after it. */
   matchups: Record<number, SleeperMatchupRow[]>;
   transactions: any[];
+  /** Draft picks that changed hands. */
+  tradedPicks: any[];
   players: Record<string, SleeperPlayer>;
   stats: Record<string, SleeperStat>;
 }
@@ -114,6 +118,7 @@ export function sleeperFormat(league: any, rosterId: number | null, matchups: Re
     // `game_mode` 1. Other values are not documented, so finished weeks have the last word.
     oneGame: oneGameWeeks(matchups, weights, (league.roster_positions ?? []).filter((s: string) => s !== "BN").length) ?? Number(st.game_mode ?? 1) > 0,
     dynasty: Number(st.type) === 2,
+    ...(Number(st.type) === 2 ? { season: Number(league.season) } : {}),
     weeklyAdds: Number(st.max_weekly_adds) > 0 ? Number(st.max_weekly_adds) : null,
     playoffTeams: Number(st.playoff_teams) || 4,
     ...(rosterId != null ? { teamId: TEAM_BASE + rosterId } : {}),
@@ -162,6 +167,26 @@ const easternIso = (ms: number): string => {
   );
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}${p.timeZoneName.replace("GMT", "") || "+00:00"}`;
 };
+
+/** Every pick of the next three rookie drafts: each roster's own, unless it was traded. */
+export function draftPicks(raw: SleeperRaw, teamOf: (rosterId: number) => string): DraftPick[] {
+  const st = raw.league.settings ?? {};
+  const rounds = Number(st.draft_rounds) || 3;
+  // Before a season starts its own rookie draft is still to come.
+  const first = Number(raw.league.season) + (/pre_draft|drafting/.test(raw.league.status) ? 0 : 1);
+  const now = new Map(raw.tradedPicks.map((t) => [`${t.season}:${t.round}:${t.roster_id}`, Number(t.owner_id)]));
+  return [0, 1, 2].flatMap((y) =>
+    Array.from({ length: rounds }, (_, r) => r + 1).flatMap((round) =>
+      raw.rosters.map((r) => {
+        const id = Number(r.roster_id);
+        const from = teamOf(id);
+        const season = first + y;
+        const nth = ["1st", "2nd", "3rd"][round - 1] ?? `${round}th`;
+        return { name: `${season} ${nth} (${from})`, season, round, from, owner: teamOf(now.get(`${season}:${round}:${id}`) ?? id) };
+      })
+    )
+  );
+}
 
 export const OPENING = "2026-10-20";
 
@@ -293,6 +318,7 @@ export function buildSleeperLeague(
         value: 0, recent: 0, trend: 0, recent15: 0, trend15: 0,
         fgPct: pctOf("FGM", "FGA"), ftPct: pctOf("FTM", "FTA"), tpPct: pctOf("3PM", "3PA"),
         gp: s?.gp ?? 0,
+        ...(sp.age ? { age: sp.age } : {}),
         statSource: "current",
         ...common,
         ...line,
@@ -546,6 +572,7 @@ export function buildSleeperLeague(
     availability: base.availability,
     seasonData: {
       playerPool: re.pool,
+      ...(format.dynasty ? { draftPicks: draftPicks(raw, (id) => nameOf.get(idOf(id)) ?? "") } : {}),
       standings,
       powerRankings: tables.power,
       schedules: scheduleRows(

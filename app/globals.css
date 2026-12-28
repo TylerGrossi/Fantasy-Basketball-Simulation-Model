@@ -3928,6 +3928,9 @@ table.sheet.lu-table .lu-pos {
   line-height: 1.1;
   flex: 0 0 auto;
 }
+/* Dynasty: this season and long term, each over its own column of the rows below. */
+.tp-cols { display: flex; gap: 0.5rem; margin-left: auto; padding-right: 1.45rem; }
+.tp-col { display: flex; flex-direction: column; align-items: flex-end; width: 3.4rem; white-space: nowrap; }
 .trade-panel-out .tp-total { color: var(--clay); }
 .trade-panel-in .tp-total { color: var(--cobalt); }
 
@@ -3969,6 +3972,7 @@ table.sheet.lu-table .lu-pos {
   white-space: nowrap;
 }
 .tp-pick-val { margin-left: auto; font-size: 0.85rem; font-weight: 700; flex: 0 0 auto; }
+.tp-pick-long { width: 3.4rem; text-align: right; margin-left: 0; }
 .tp-clear {
   align-self: flex-end;
   font: inherit;

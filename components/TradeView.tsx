@@ -8,6 +8,7 @@ import { teamAgg, type Agg } from "@/lib/playerPool";
 import PlayerSearch from "./PlayerSearch";
 import PlayerLink from "./PlayerLink";
 import RecLine from "./RecLine";
+import type { DynastyValues, PickWorth } from "@/lib/dynasty";
 
 /**
  * A give-and-get trade board, then buy-low / sell-high ideas.
@@ -54,14 +55,35 @@ const COUNTED = 10;
 const lineup = (players: PoolPlayer[], n = COUNTED) =>
   [...players].sort((a, b) => b.value - a.value).slice(0, n);
 
+const pickRow = (d: PickWorth) =>
+  ({
+    name: d.name,
+    nbaTeam: "",
+    position: d.slot ? `Pick, likely ${d.slot}` : "Pick",
+    owner: d.owner,
+    value: 0,
+    trend: 0,
+    pick: true,
+  }) as unknown as PoolPlayer;
+const isPick = (p: PoolPlayer) => (p as { pick?: boolean }).pick === true;
+/** Best first, then the picks in draft order. */
+const byWorth = (a: PoolPlayer, b: PoolPlayer) => Number(isPick(a)) - Number(isPick(b)) || b.value - a.value;
+/** Long-term value that changes nothing: 1% of the best player's. */
+const LEVEL = 10;
+
 export default function TradeView({
   league,
   myTeamName,
+  dynasty,
 }: {
   league: LeagueData;
   myTeamName: string;
+  /** Rosters carry over: long-term values, and the draft picks that can go in a deal. */
+  dynasty?: DynastyValues | null;
 }) {
-  const pool = league.seasonData.playerPool ?? [];
+  const players = league.seasonData.playerPool ?? [];
+  // A pick is a row like any other on the board. It plays no part in this season's lineup.
+  const pool = useMemo(() => [...players, ...(dynasty?.picks ?? []).map(pickRow)], [players, dynasty]);
   const [give, setGive] = useState<string[]>([]);
   const [get, setGet] = useState<string[]>([]);
   const [mineQuery, setMineQuery] = useState("");
@@ -71,14 +93,14 @@ export default function TradeView({
 
   const byName = useMemo(() => new Map(pool.map((p) => [p.name, p])), [pool]);
   const mine = useMemo(
-    () => pool.filter((p) => p.owner === myTeamName).sort((a, b) => b.value - a.value),
+    () => pool.filter((p) => p.owner === myTeamName).sort(byWorth),
     [pool, myTeamName]
   );
   const theirs = useMemo(
     () =>
       pool
         .filter((p) => p.owner && p.owner !== myTeamName && p.owner !== "FA")
-        .sort((a, b) => b.value - a.value),
+        .sort(byWorth),
     [pool, myTeamName]
   );
   const owners = useMemo(
@@ -110,7 +132,7 @@ export default function TradeView({
   const before = teamAgg(lineup(mine));
   const after = teamAgg(lineup(myRosterAfter));
   // A points league is judged on the lineup the slots allow, before and after.
-  const seated = (ps: PoolPlayer[]) => bestLineup(ps.filter((p) => p.lineupSlot !== "IR" || get.includes(p.name)), layout);
+  const seated = (ps: PoolPlayer[]) => bestLineup(ps.filter((p) => !isPick(p) && (p.lineupSlot !== "IR" || get.includes(p.name))), layout);
   const seatsNow = points ? seated(mine) : [];
   const seatsNext = points ? seated(myRosterAfter) : [];
   const fpg = (ps: Array<PoolPlayer | null>) => ps.reduce((a, p) => a + (p ? shownPool(p) : 0), 0);
@@ -123,6 +145,13 @@ export default function TradeView({
   const text = (p: PoolPlayer) => (points ? shownPool(p).toFixed(1) : p.value.toFixed(1));
   const sum = (ps: PoolPlayer[]) => ps.reduce((a, p) => a + shownPool(p), 0);
   const active = giveP.length > 0 || getP.length > 0;
+  /** Long-term value of a player or a pick, and what the deal does to yours. */
+  const pickLong = useMemo(() => new Map((dynasty?.picks ?? []).map((d) => [d.name, d.long])), [dynasty]);
+  const longOf = dynasty ? (p: PoolPlayer) => pickLong.get(p.name) ?? dynasty.long[p.name] ?? 0 : undefined;
+  const longSum = (ps: PoolPlayer[]) => ps.reduce((a, p) => a + (longOf?.(p) ?? 0), 0);
+  const longShift = longSum(getP) - longSum(giveP);
+  const nowWay = Math.abs(ptsShift) >= 0.5 ? Math.sign(ptsShift) : 0;
+  const laterWay = Math.abs(longShift) >= LEVEL ? Math.sign(longShift) : 0;
 
   /*
    * A trade has ONE partner. The first player you take fixes whose team you are dealing
@@ -163,7 +192,8 @@ export default function TradeView({
   }, [before, after]);
 
   /** Net change in roster size — a 2-for-1 leaves a hole to fill off waivers. */
-  const rosterDelta = getP.length - giveP.length;
+  const rosterDelta = getP.filter((p) => !isPick(p)).length - giveP.filter((p) => !isPick(p)).length;
+  const rosterNow = mine.filter((p) => !isPick(p)).length;
 
 
   const toggle = (list: string[], set: (v: string[]) => void, name: string) =>
@@ -182,18 +212,20 @@ export default function TradeView({
    * roster, not every other team: suggesting a player the other manager doesn't own would
    * propose the same impossible multi-team deal the board now prevents.
    */
+  const lead = longOf ? longShift : net;
   const equalizers = useMemo(() => {
-    const gap = Math.abs(net);
-    if (!active || gap < 0.05) return [];
-    const source = net > 0 ? mine : theirRoster;
+    const gap = Math.abs(lead);
+    if (!active || gap < (longOf ? LEVEL : 0.05)) return [];
+    const source = lead > 0 ? mine : theirRoster;
     const chosen = new Set([...give, ...get]);
+    const size = longOf ?? ((p: PoolPlayer) => p.value);
     return source
-      .filter((p) => !chosen.has(p.name) && p.value > 0)
-      .map((p) => ({ p, off: Math.abs(p.value - gap) }))
+      .filter((p) => !chosen.has(p.name) && size(p) > 0)
+      .map((p) => ({ p, off: Math.abs(size(p) - gap) }))
       .sort((a, b) => a.off - b.off)
       .slice(0, 5)
       .map((x) => x.p);
-  }, [net, active, mine, theirRoster, give, get]);
+  }, [lead, active, mine, theirRoster, give, get]);
 
   // Sell high: your risers. Buy low: quality, slumping, NOT elite. Thresholds are on the
   // fifteen-category scale (2026-10-21) — 1.8x the old nine-category spread, so the old
@@ -212,7 +244,9 @@ export default function TradeView({
     <div className="trade-layout">
       <div className="trade-main">
       <p className="caption ctx">
-        {points
+        {dynasty
+          ? "Build a deal by adding players and picks to each side. Long term counts from next season on; the best player is 1,000."
+          : points
           ? "Build a deal by adding players to each side. It is judged on the fantasy points a game your best lineup gains or loses."
           : `Build a deal by adding players to each side. Each player carries his season value over all ${league.categories.length} categories; the deal is judged on the value that changes hands and on how your best ten's per-game category totals move.`}
       </p>
@@ -220,6 +254,7 @@ export default function TradeView({
         <Side
           title="You give"
           dynasty={league.format?.dynasty}
+          longOf={longOf}
           subtitle={myTeamName}
           tone="out"
           pool={mine}
@@ -233,6 +268,7 @@ export default function TradeView({
         <Side
           title="You get"
           dynasty={league.format?.dynasty}
+          longOf={longOf}
           subtitle={dealTeam || `pick a team`}
           tone="in"
           pool={theirRoster}
@@ -270,7 +306,7 @@ export default function TradeView({
 
       {/* Which way the deal leans, as one sentence between the two sides — the number is
           already above in each side's total, so this says only what it MEANS. */}
-      {active && (
+      {active && !longOf && (
         <div className={`trade-favors ${net > 0 ? "tf-you" : net < 0 ? "tf-them" : "tf-even"}`}>
           {Math.abs(net) < 0.05 ? (
             <>{points ? "An even trade" : "An even trade by value"}</>
@@ -290,7 +326,7 @@ export default function TradeView({
           <h3 className="trade-equal-h">
             Equalize
             <span className="tp-sub">
-              add {net > 0 ? "to your side" : "to theirs"}
+              add {lead > 0 ? "to your side" : "to theirs"}
             </span>
           </h3>
           <div className="trade-equal-list">
@@ -300,15 +336,15 @@ export default function TradeView({
                 type="button"
                 className="teq"
                 onClick={() =>
-                  net > 0 ? toggle(give, setGive, p.name) : toggle(get, setGet, p.name)
+                  lead > 0 ? toggle(give, setGive, p.name) : toggle(get, setGet, p.name)
                 }
-                title={`Add ${p.name} to ${net > 0 ? "your side" : "their side"}`}
+                title={`Add ${p.name} to ${lead > 0 ? "your side" : "their side"}`}
               >
                 <span className="teq-plus" aria-hidden="true">
                   +
                 </span>
                 <span className="teq-name">{p.name}</span>
-                <span className="teq-val mono">{text(p)}</span>
+                <span className="teq-val mono">{longOf ? longOf(p) : text(p)}</span>
               </button>
             ))}
           </div>
@@ -325,10 +361,10 @@ export default function TradeView({
               category count and roster spots are the context. Within half a point either
               way is a toss-up, decided by which categories you need. */}
           <RecLine
-            tone={edge >= 0.5 ? "go" : edge <= -0.5 ? "hold" : undefined}
+            tone={longOf ? (nowWay + laterWay > 0 ? "go" : nowWay + laterWay < 0 ? "hold" : undefined) : edge >= 0.5 ? "go" : edge <= -0.5 ? "hold" : undefined}
             why={`${points ? "" : `${net >= 0 ? "+" : ""}${net.toFixed(1)} season value; `}${
               points
-                ? `your starting ${layout.length} ${ptsShift >= 0 ? "gain" : "lose"} ${Math.abs(ptsShift).toFixed(1)} fantasy points a game`
+                ? `your starting ${layout.length} ${ptsShift >= 0 ? "gain" : "lose"} ${Math.abs(ptsShift).toFixed(1)} fantasy points a game${longOf ? ` this season, and you ${longShift >= 0 ? "gain" : "lose"} ${Math.abs(longShift)} long term` : ""}`
                 : `better in ${catUp} categor${catUp === 1 ? "y" : "ies"}, worse in ${catDown}`
             }${
               rosterDelta > 0
@@ -338,7 +374,11 @@ export default function TradeView({
                   : ""
             }`}
           >
-            {edge >= 0.5 ? "Accept" : edge <= -0.5 ? "Decline" : "Toss-up"}
+            {longOf
+              ? nowWay * laterWay < 0
+                ? nowWay > 0 ? "Accept only to win now" : "Accept only to rebuild"
+                : nowWay + laterWay > 0 ? "Accept" : nowWay + laterWay < 0 ? "Decline" : "Toss-up"
+              : edge >= 0.5 ? "Accept" : edge <= -0.5 ? "Decline" : "Toss-up"}
           </RecLine>
           {/*
             A row of equal tiles rather than one big number with two labels trailing after
@@ -365,33 +405,33 @@ export default function TradeView({
               </span>
             </div>}
 
-            <div className="tr-tile">
+            {!longOf && <div className="tr-tile">
               <span className="eyebrow">Out</span>
               <span className="tr-tile-v mono">{(points ? sum(giveP) : valOut).toFixed(1)}</span>
               <span className="tr-count">
                 {giveP.length} {giveP.length === 1 ? "player" : "players"}
               </span>
-            </div>
+            </div>}
 
-            <div className="tr-tile">
+            {!longOf && <div className="tr-tile">
               <span className="eyebrow">In</span>
               <span className="tr-tile-v mono">{(points ? sum(getP) : valIn).toFixed(1)}</span>
               <span className="tr-count">
                 {getP.length} {getP.length === 1 ? "player" : "players"}
               </span>
-            </div>
+            </div>}
 
             {/* The table below says which categories move; this says how many, so a deal
                 can be read as "wins 6, loses 3" without counting rows by eye. */}
             <div className="tr-tile">
               {points ? (
                 <>
-                  <span className="eyebrow">Points a game</span>
+                  <span className="eyebrow">{longOf ? "This season" : "Points a game"}</span>
                   <span className="tr-tile-v mono" style={{ color: ptsShift >= 0 ? "var(--good)" : "var(--bad)" }}>
                     {ptsShift >= 0 ? "+" : ""}
                     {ptsShift.toFixed(1)}
                   </span>
-                  <span className="tr-count">starting {layout.length}</span>
+                  <span className="tr-count">{longOf ? `points a game, starting ${layout.length}` : `starting ${layout.length}`}</span>
                 </>
               ) : (
                 <>
@@ -406,6 +446,17 @@ export default function TradeView({
               )}
             </div>
 
+            {longOf && (
+              <div className="tr-tile">
+                <span className="eyebrow">Long term</span>
+                <span className="tr-tile-v mono" style={{ color: longShift >= 0 ? "var(--good)" : "var(--bad)" }}>
+                  {longShift >= 0 ? "+" : ""}
+                  {longShift}
+                </span>
+                <span className="tr-count">next season on</span>
+              </div>
+            )}
+
             <div className="tr-tile">
               <span className="eyebrow">Roster spots</span>
               <span className="tr-tile-v mono">
@@ -413,7 +464,7 @@ export default function TradeView({
                 {rosterDelta}
               </span>
               <span className="tr-count">
-                {mine.length} &rarr; {mine.length + rosterDelta}
+                {rosterNow} &rarr; {rosterNow + rosterDelta}
               </span>
             </div>
           </div>
@@ -560,7 +611,10 @@ function Side({
   showOwner,
   filter,
   dynasty,
+  longOf,
 }: {
+  /** A second column: what each player or pick is worth after this season. */
+  longOf?: (p: PoolPlayer) => number;
   /** Players are kept for years, so a pick shows his age. */
   dynasty?: boolean;
   title: string;
@@ -592,7 +646,14 @@ function Side({
       <header className="tp-head">
         <span className="eyebrow tp-title">{title}</span>
         <span className="tp-sub">{subtitle}</span>
-        <span className="tp-total mono">{total.toFixed(1)}</span>
+        {longOf ? (
+          <span className="tp-cols">
+            <span className="tp-col"><span className="tr-count">FP/G</span><span className="tp-total mono">{total.toFixed(1)}</span></span>
+            <span className="tp-col"><span className="tr-count">Long term</span><span className="tp-total mono">{selected.reduce((a, p) => a + longOf(p), 0)}</span></span>
+          </span>
+        ) : (
+          <span className="tp-total mono">{total.toFixed(1)}</span>
+        )}
       </header>
 
       <div className="tp-controls">
@@ -600,22 +661,24 @@ function Side({
           pool={searchable}
           value=""
           onPick={onAdd}
-          label={`Search players to ${title.toLowerCase()}`}
+          label={`Search players${longOf ? " and picks" : ""} to ${title.toLowerCase()}`}
+          placeholder={longOf ? "Search players or picks" : undefined}
         />
         {filter}
       </div>
 
       <ul className="tp-picks">
-        {selected.length === 0 && <li className="tp-empty">Search to add players.</li>}
+        {selected.length === 0 && <li className="tp-empty">{longOf ? "Search to add players or picks." : "Search to add players."}</li>}
         {selected.map((p) => (
           <li className="tp-pick" key={p.name}>
             <span className="tp-pick-id">
-              <span className="tp-pick-name"><PlayerLink name={p.name} /></span>
+              <span className="tp-pick-name">{isPick(p) ? p.name : <PlayerLink name={p.name} />}</span>
               <span className="tp-pick-meta">
                 {showOwner ? p.owner : [p.nbaTeam, p.position, dynasty && p.age ? `age ${p.age}` : ""].filter(Boolean).join(" · ")}
               </span>
             </span>
-            <span className="tp-pick-val mono">{poolPoints([p]) ? shownPool(p).toFixed(1) : p.value.toFixed(1)}</span>
+            <span className="tp-pick-val mono">{isPick(p) ? "" : poolPoints([p]) ? shownPool(p).toFixed(1) : p.value.toFixed(1)}</span>
+            {longOf && <span className="tp-pick-val tp-pick-long mono">{longOf(p)}</span>}
             <button
               type="button"
               className="tp-x"
