@@ -7,8 +7,17 @@ import { loadAvailability, loadLeague, myTeam } from "@/lib/loadLeague";
  * carries no league data beyond the team name.
  */
 export default async function Page() {
-  const [league, data] = await Promise.all([loadLeague(), loadAvailability()]);
+  const [league, exported] = await Promise.all([loadLeague(), loadAvailability()]);
   const me = await myTeam(league);
+  // A Sleeper league has its own rosters, not the export's owners.
+  const owners =
+    league.format?.platform === "sleeper"
+      ? new Map((league.seasonData?.playerPool ?? []).map((p) => [p.name, p.owner === "FA" ? "" : p.owner] as const))
+      : null;
+  const data =
+    exported && owners
+      ? { ...exported, players: exported.players.map((p) => ({ ...p, owner: owners.get(p.name) ?? "" })) }
+      : exported;
   return (
     <>
       <h1>Will They Play</h1>

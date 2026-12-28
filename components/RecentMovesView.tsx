@@ -333,7 +333,7 @@ export default function RecentMovesView({
         {view === "pairs" ? (
           <div className="rm-table-wrap">
             <SortableTable
-              cols={PAIR_COLS}
+              cols={oddsInput ? PAIR_COLS : PAIR_COLS.filter((c) => c.key !== "dPlayoff" && c.key !== "dChamp")}
               defaultKey="date"
               className="rm-pairs"
               scrollClassName="rm-scroll"

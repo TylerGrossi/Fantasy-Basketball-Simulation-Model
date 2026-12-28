@@ -242,7 +242,7 @@ function RosterCard({
   /** Which of the pool's three value columns the picker selected. */
   valueCol: "value" | "recent" | "recent15";
   layout: string[];
-  record?: { wins: number; losses: number; ties: number };
+  record?: { wins: number; losses: number; ties: number; rotoPoints?: number };
 }) {
   const wins = record?.wins ?? team.wins;
   const losses = record?.losses ?? team.losses;
@@ -257,8 +257,14 @@ function RosterCard({
       <header className="lr-card-h">
         <h2 className="lr-team">{team.name}</h2>
         <span className="lr-record mono">
-          ({wins}-{losses}
-          {ties ? `-${ties}` : ""})
+          {record?.rotoPoints != null ? (
+            <>({record.rotoPoints.toFixed(1)} pts)</>
+          ) : (
+            <>
+              ({wins}-{losses}
+              {ties ? `-${ties}` : ""})
+            </>
+          )}
         </span>
         <span className="lr-total mono">
           {!points && total >= 0 ? "+" : ""}
