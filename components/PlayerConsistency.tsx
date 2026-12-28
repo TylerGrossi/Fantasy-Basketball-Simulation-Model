@@ -1,5 +1,7 @@
 "use client";
 
+import { valueText } from "@/lib/format";
+import { useFormat } from "@/lib/formatContext";
 import { useMemo } from "react";
 import type { PoolPlayer } from "@/lib/league";
 import { consistency, usePlayerGames, type PlayerGame } from "@/lib/playerGames";
@@ -32,6 +34,7 @@ export default function PlayerConsistency({
   /** The season the card is set to (ESPN year); ESPN's default when omitted. */
   season?: number;
 }) {
+  const format = useFormat();
   const { games, loading } = usePlayerGames(playerId, pool, season);
 
   /*
@@ -68,7 +71,7 @@ export default function PlayerConsistency({
           <div className="pd-con-metrics">
             <Metric
               label="Median night"
-              value={`${stats.median >= 0 ? "+" : ""}${stats.median.toFixed(1)}`}
+              value={valueText(format, stats.median, 1)}
             />
             <Metric
               label="Spread"
@@ -104,6 +107,7 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 function Extremes({ title, rows }: { title: string; rows: PlayerGame[] }) {
+  const format = useFormat();
   if (!rows.length) return null;
   return (
     <div className="pd-split-block">
@@ -117,7 +121,7 @@ function Extremes({ title, rows }: { title: string; rows: PlayerGame[] }) {
               <th className="num">PTS</th>
               <th className="num">REB</th>
               <th className="num">AST</th>
-              <th className="num">Val</th>
+              <th className="num">{format?.kind === "points" ? "FPTS" : "Val"}</th>
             </tr>
           </thead>
           <tbody>
@@ -134,8 +138,7 @@ function Extremes({ title, rows }: { title: string; rows: PlayerGame[] }) {
                   <td className="num">{c("REB")}</td>
                   <td className="num">{c("AST")}</td>
                   <td className="num pd-split-v">
-                    {g.value >= 0 ? "+" : ""}
-                    {g.value.toFixed(1)}
+                    {valueText(format, g.value, 1)}
                   </td>
                 </tr>
               );

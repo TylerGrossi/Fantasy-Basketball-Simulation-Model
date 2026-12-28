@@ -9435,3 +9435,14 @@ td.fs-none { color: var(--line-strong); }
 .pr-won .pr-track span { background: var(--cobalt); }
 .pr-sub { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.74rem; color: var(--ink-3); }
 .pr-k { color: var(--ink-3); white-space: nowrap; }
+
+/* Points leagues: a player's game scores */
+.gs-bars { display: flex; align-items: stretch; gap: 3px; height: 180px; margin-top: 0.6rem; }
+.gs-col { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.gs-bar { display: block; background: var(--cobalt); border-radius: 2px 2px 0 0; min-height: 1px; }
+.gs-x { height: 1.1rem; font-size: 0.62rem; color: var(--ink-3); border-top: 1px solid var(--line-strong); padding-top: 0.15rem; }
+.gs-key { display: flex; justify-content: space-between; margin-top: 0.7rem; font-size: 0.8rem; color: var(--ink-2); }
+.gd-sheet-pts { display: flex; align-items: center; justify-content: center; gap: 0.7rem; padding: 0.55rem; font-size: 1.05rem; }
+.gd-sheet-dash { color: var(--ink-3); }
+.lu-totals-names .lu-total-row { grid-template-columns: minmax(0, 1fr) auto; }
+.lu-totals-names .lu-total-l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

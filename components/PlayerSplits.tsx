@@ -1,5 +1,6 @@
 "use client";
 
+import { valueText } from "@/lib/format";
 import { useFormat } from "@/lib/formatContext";
 import { useMemo } from "react";
 import type { PoolPlayer } from "@/lib/league";
@@ -122,6 +123,7 @@ function SplitTable({
   rows: Split[];
   value: ReturnType<typeof makeValuer>;
 }) {
+  const format = useFormat();
   if (!rows.length) return null;
   return (
     <div className="pd-split-block">
@@ -136,7 +138,7 @@ function SplitTable({
               <th className="num">PTS</th>
               <th className="num">REB</th>
               <th className="num">AST</th>
-              <th className="num">Val</th>
+              <th className="num">{format?.kind === "points" ? "FP/G" : "Val"}</th>
             </tr>
           </thead>
           <tbody>
@@ -154,8 +156,7 @@ function SplitTable({
                   <td className="num">{cell("REB")}</td>
                   <td className="num">{cell("AST")}</td>
                   <td className="num pd-split-v">
-                    {v >= 0 ? "+" : ""}
-                    {v.toFixed(1)}
+                    {valueText(format, v, 1)}
                   </td>
                 </tr>
               );

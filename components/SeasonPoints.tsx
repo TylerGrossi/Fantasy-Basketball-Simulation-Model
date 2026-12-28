@@ -4,9 +4,13 @@ import { pointsColumns } from "@/lib/format";
 import type { SeasonPlayer } from "./SeasonStatsView";
 
 /** Season Stats in a points league: who scored your points, then the stats behind them. */
-export default function SeasonPoints({ players, weights }: { players: SeasonPlayer[]; weights: Record<string, number> }) {
+export default function SeasonPoints({ players, weights, oneGame = false }: {
+  players: SeasonPlayer[]; weights: Record<string, number>;
+  /** One counted game a week: weeks started, and no box line behind the score. */
+  oneGame?: boolean;
+}) {
   const all = players.reduce((a, p) => a + (p.stats.FPTS ?? 0), 0);
-  const stats = pointsColumns(weights, ["PTS", "REB", "AST", "STL", "BLK", "3PM", "FGM", "FGA", "FTM", "FTA", "TO", "DD"]).slice(1);
+  const stats = pointsColumns(weights, ["PTS", "REB", "AST", "STL", "BLK", "3PM", "FGM", "FGA", "FTM", "FTA", "TO", "DD"]).slice(1).filter(() => !oneGame);
   const n = (v: number, dp = 0, suffix = ""): SortCell => ({
     sort: v,
     text: `${v.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp })}${suffix}`,
@@ -16,9 +20,9 @@ export default function SeasonPoints({ players, weights }: { players: SeasonPlay
     <SortableTable
       cols={[
         { key: "name", label: "Player" },
-        { key: "gp", label: "GP", num: true, leader: true },
+        { key: "gp", label: oneGame ? "Weeks" : "GP", num: true, leader: true },
         { key: "fpts", label: "FPTS", num: true, leader: true },
-        { key: "fpg", label: "FP/G", num: true, leader: true },
+        { key: "fpg", label: oneGame ? "Per week" : "FP/G", num: true, leader: true },
         { key: "share", label: "% of team", num: true, leader: true },
         ...stats.map((s) => ({ key: s, label: s, num: true, leader: (weights[s] ?? 0) > 0 })),
       ]}

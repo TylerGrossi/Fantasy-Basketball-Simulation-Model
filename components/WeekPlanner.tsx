@@ -67,6 +67,8 @@ interface Stored {
 }
 
 const KEY = "fbb.planner.v1";
+/** The Moves menu's last entry, where a league sets no weekly limit. */
+const NO_LIMIT = 14;
 const DEFAULTS: Stored = { moves: [], objective: "cats", horizon: "season", maxMoves: null };
 
 function readStore(): Record<string, Stored> {
@@ -136,12 +138,11 @@ export default function WeekPlanner({
       return next;
     });
 
-  // What a move is measured in: games started, or, where one game a week counts
-  // (lib/oneGame.ts), projected points.
+  // What a move is measured in: games started, or projected points in a points league.
   const oneGame = !!league.format?.oneGame;
   const word = words(league);
-  const total = (e: PlanEvaluation) => (oneGame ? e.expectedCats : e.started);
-  const gainText = (v: number) => (oneGame ? `${signed(Math.round(v * 10) / 10 || 0, word.dp)} ${word.unit}` : `${signed(v)} starts`);
+  const total = (e: PlanEvaluation) => (word.points ? e.expectedCats : e.started);
+  const gainText = (v: number) => (word.points ? `${signed(Math.round(v * 10) / 10 || 0, word.dp)} ${word.unit}` : `${signed(v)} starts`);
   const protect = useMemo(() => new Set(settings.untouchables), [settings.untouchables]);
   const evaluation = useMemo(() => evaluatePlan(prep, state.moves), [prep, state.moves]);
   const horizon: PlanHorizon = state.horizon ?? "season";
@@ -162,7 +163,9 @@ export default function WeekPlanner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prep, state.moves, evaluation]);
 
-  const movesLeft = acq ? Math.max(0, acq.max - acq.used) : 7;
+  // No weekly limit (Sleeper): as many as help.
+  const noLimit = !acq && league.format?.weeklyAdds === null;
+  const movesLeft = acq ? Math.max(0, acq.max - acq.used) : noLimit ? NO_LIMIT : (league.format?.weeklyAdds ?? 7);
   const maxMoves = state.maxMoves ?? movesLeft;
   const planned = evaluation.applied.filter(isAdd).length;
 
@@ -405,7 +408,7 @@ export default function WeekPlanner({
               <select className="field field-select" value={maxMoves} onChange={(e) => update({ maxMoves: Number(e.target.value) })}>
                 {Array.from({ length: Math.max(15, maxMoves + 1) }, (_, i) => (
                   <option key={i} value={i}>
-                    {i}
+                    {noLimit && i === NO_LIMIT ? "No limit" : i}
                     {i === movesLeft && acq ? " (left this week)" : ""}
                   </option>
                 ))}
@@ -622,7 +625,7 @@ export default function WeekPlanner({
         </table>
       </div>
       <p className="pl3-foot">
-        {planned} of {maxMoves} moves planned
+        {noLimit && maxMoves === NO_LIMIT ? `${planned} moves planned` : `${planned} of ${maxMoves} moves planned`}
         {acq ? ` · ${acq.used} of ${acq.max} adds used` : ""} · win chance with plan {winPctText(planWin)}
         {win.rosterLocked ? " · today is locked, moves count from tomorrow" : ""}
       </p>

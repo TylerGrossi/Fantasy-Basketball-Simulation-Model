@@ -36,6 +36,10 @@ export interface LeagueFormat {
   /** Sleeper's Lock-In / Game Pick: each starter counts ONE game a week. */
   oneGame?: boolean;
   playoffTeams?: number;
+  /** Rosters carry over: ages matter, and there is no season to save players for. */
+  dynasty?: boolean;
+  /** Adds allowed in a week; null = no limit. Absent = the ESPN league's own. */
+  weeklyAdds?: number | null;
   /** A replacement-level player's points, by side of the ball (set by the loader). */
   replacement?: { off: number; def: number; other: number };
   /** Game-to-game spread of fantasy points, as a share of the average (set by the loader). */
@@ -280,6 +284,8 @@ export function hiddenPages(f: LeagueFormat | undefined): string[] {
   if (!f) return out;
   // The draft pages grade picks on the site's own categories.
   out.push("/draft", "/draft-recap");
+  // Past seasons were played in the site's own league, by its own scoring.
+  out.push("/history", "/history/players", "/history/head-to-head", "/history/managers", "/history/matchups");
   if (f.kind === "roto") {
     out.push(
       "/scoreboard", "/scoreboard#schedule", "/scoreboard#odds", "/scoreboard#streamers", "/scoreboard#bench",
@@ -287,9 +293,8 @@ export function hiddenPages(f: LeagueFormat | undefined): string[] {
     );
   }
   if (f.platform === "sleeper") {
-    // Your ESPN career, drafts and nightly ESPN box score: not this league's.
-    out.push("/history", "/history/players", "/history/head-to-head", "/history/managers", "/history/matchups");
-    out.push("/gametime", "/recap", "/season-stats", "/scoreboard#bench");
+    // The nightly ESPN box score: not this league's.
+    out.push("/gametime", "/scoreboard#bench");
   }
   return out;
 }

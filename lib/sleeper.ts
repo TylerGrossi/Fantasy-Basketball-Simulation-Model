@@ -10,8 +10,9 @@
  * fetching. Sleeper's API is public and read-only: no login, nothing is ever written.
  */
 
+import type { BoxScores } from "./loadLeague";
 import type { FreeAgent, LeagueData, Matchup, PeriodResult, PlayerRow, PoolPlayer, RecentMoveRow, Team, TeamSide } from "./league";
-import { FPTS, type LeagueFormat } from "./format";
+import { fantasyPoints, FPTS, type LeagueFormat } from "./format";
 import { countSide, revalue, withOdds, withPoints, withScoring } from "./formatLeague";
 import { oneGameSide, PLAY_RATE } from "./oneGame";
 import { scheduleRows, seasonTables, standingRows, standingsOrder } from "./seasonBuild";
@@ -79,8 +80,24 @@ export function sleeperWeights(scoring: Record<string, number>): { weights: Reco
 
 const SLOT_OF: Record<string, string> = { BN: "Bench", IR: "IR", FLEX: "UTIL" };
 
+/** A steady NBA starter's game, to read weekly scores against. */
+const STARTER_GAME = { PTS: 15, REB: 5.2, AST: 3.6, STL: 1, BLK: 0.6, TO: 1.8, FGM: 5.6, FGA: 11.9, FTM: 2.3, FTA: 2.9, "3PM": 1.7, "3PA": 4.7, DD: 0.13 };
+
+/**
+ * Does each starter count one game a week, or all of them? A starter plays three or four
+ * times a week, so the size of real weekly scores tells the two apart. Null without one.
+ */
+function oneGameWeeks(matchups: Record<number, any[]>, weights: Record<string, number>, starters: number): boolean | null {
+  const weeks = Object.values(matchups).map((ms) => ms.map((m) => Number(m.points) || 0).filter((x) => x > 0)).filter((w) => w.length > 1);
+  const game = fantasyPoints(weights, STARTER_GAME);
+  if (weeks.length < 2 || !starters || game <= 0) return null;
+  // The last week can be in progress; the median does not mind.
+  const scores = weeks.flat().sort((a, b) => a - b);
+  return scores[Math.floor(scores.length / 2)] / starters / game < 2.1;
+}
+
 /** The league's format, straight from its settings. */
-export function sleeperFormat(league: any, rosterId: number | null): LeagueFormat & { unsupported: string[] } {
+export function sleeperFormat(league: any, rosterId: number | null, matchups: Record<number, any[]> = {}): LeagueFormat & { unsupported: string[] } {
   const { weights, unsupported } = sleeperWeights(league?.scoring_settings ?? {});
   const st = league?.settings ?? {};
   return {
@@ -93,9 +110,11 @@ export function sleeperFormat(league: any, rosterId: number | null): LeagueForma
       ...(league.roster_positions ?? []).map((s: string) => SLOT_OF[s] ?? s),
       ...Array.from({ length: Number(st.reserve_slots) || 0 }, () => "IR"),
     ],
-    // Lock-In and Game Pick are the only NBA modes Sleeper offers: one counted game per
-    // starter per week. Checked against real weekly scores (a six-starter week runs ~150).
-    oneGame: true,
+    // One counted game per starter a week (Lock-In, Game Pick) is Sleeper's default and
+    // `game_mode` 1. Other values are not documented, so finished weeks have the last word.
+    oneGame: oneGameWeeks(matchups, weights, (league.roster_positions ?? []).filter((s: string) => s !== "BN").length) ?? Number(st.game_mode ?? 1) > 0,
+    dynasty: Number(st.type) === 2,
+    weeklyAdds: Number(st.max_weekly_adds) > 0 ? Number(st.max_weekly_adds) : null,
     playoffTeams: Number(st.playoff_teams) || 4,
     ...(rosterId != null ? { teamId: TEAM_BASE + rosterId } : {}),
     unsupported,
@@ -146,12 +165,15 @@ const easternIso = (ms: number): string => {
 
 export const OPENING = "2026-10-20";
 
+/** The scores behind a built league, week by week, in the export's box-score shape. */
+export const countedScores = new WeakMap<LeagueData, BoxScores>();
+
 export function buildSleeperLeague(
   base: LeagueData,
   raw: SleeperRaw,
   opts: { rosterId: number | null; cv: number; gameLeft?: Record<string, number> | null; now?: Date }
 ): LeagueData {
-  const format = sleeperFormat(raw.league, opts.rosterId);
+  const format = sleeperFormat(raw.league, opts.rosterId, raw.matchups);
   const st = raw.league.settings ?? {};
   const week = Number(st.leg) || base.leaguePeriod;
   const regular = Math.max(1, (Number(st.playoff_week_start) || 20) - 1);
@@ -475,6 +497,33 @@ export function buildSleeperLeague(
         bracket: null,
       };
 
+  // ---- What each starter was credited with, week by week -------------------------------
+  const box: BoxScores = { generatedAt: base.generatedAt, stats: league.stats, periods: {} };
+  const season = new Map<number, Map<string, { name: string; gp: number; FPTS: number }>>();
+  for (const { period } of periodResults) {
+    box.periods[period] = {};
+    for (const m of raw.matchups[period] ?? []) {
+      const team = idOf(m.roster_id);
+      const mine = season.get(team) ?? new Map();
+      season.set(team, mine);
+      box.periods[period][team] = (m.starters ?? []).filter((id) => id && id !== "0").map((id) => {
+        const pts = Number(m.players_points?.[id]) || 0;
+        const name = rows.get(id)?.name ?? raw.players[id]?.name ?? "Unknown";
+        const v = zero();
+        v[f] = pts;
+        const t = mine.get(name) ?? { name, gp: 0, FPTS: 0 };
+        if (pts) mine.set(name, { name, gp: t.gp + 1, FPTS: t.FPTS + pts });
+        return { name, gp: pts ? 1 : 0, min: 0, v };
+      });
+    }
+  }
+  const teamSeasonStats = Object.fromEntries(
+    [...season].map(([id, ps]) => {
+      const players = [...ps.values()].sort((a, b) => b.FPTS - a.FPTS);
+      return [id, { totals: { FPTS: players.reduce((a, p) => a + p.FPTS, 0) }, players }];
+    })
+  ) as unknown as LeagueData["seasonData"]["teamSeasonStats"];
+
   const recentMoves: RecentMoveRow[] = [];
   for (const t of [...(raw.transactions ?? [])].filter((x) => x.status === "complete").sort((a, b) => b.created - a.created)) {
     const date = easternIso(Number(t.status_updated ?? t.created));
@@ -512,10 +561,13 @@ export function buildSleeperLeague(
         managers
       ),
       recentMoves,
+      teamSeasonStats,
       seasonInputs,
     },
   };
   const viewer = format.teamId && nameOf.has(format.teamId) ? format.teamId : league.teams[0]?.id;
-  return withOdds(league, viewer);
+  const built = withOdds(league, viewer);
+  countedScores.set(built, box);
+  return built;
 }
 

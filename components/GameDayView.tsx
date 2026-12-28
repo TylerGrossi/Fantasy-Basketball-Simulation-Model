@@ -784,12 +784,24 @@ function MatchupSheet({
   oppLabel: string;
 }) {
   const rec = tally(league, you, opp);
-  // A points league's score is its first column.
+  // A points league has one number a side.
   const points = league.format?.kind === "points";
   const lower = new Set(league.lowerIsBetter);
+  if (points) {
+    const n = (v: StatVector) => formatValue("FPTS", categoryValue(league.stats, v, "FPTS"));
+    return (
+      <div className="gd-sheet gd-sheet-pts">
+        <span className="gd-owner you">{youLabel}</span>
+        <b className="mono">{n(you)}</b>
+        <span className="gd-sheet-dash">–</span>
+        <b className="mono">{n(opp)}</b>
+        <span className="gd-owner opp">{oppLabel}</span>
+      </div>
+    );
+  }
   const rows = [
-    { side: "you", label: youLabel, vec: you, other: opp, score: points ? "" : `${rec.win}-${rec.loss}-${rec.tie}` },
-    { side: "opp", label: oppLabel, vec: opp, other: you, score: points ? "" : `${rec.loss}-${rec.win}-${rec.tie}` },
+    { side: "you", label: youLabel, vec: you, other: opp, score: `${rec.win}-${rec.loss}-${rec.tie}` },
+    { side: "opp", label: oppLabel, vec: opp, other: you, score: `${rec.loss}-${rec.win}-${rec.tie}` },
   ] as const;
   return (
     <div className="gd-sheet">

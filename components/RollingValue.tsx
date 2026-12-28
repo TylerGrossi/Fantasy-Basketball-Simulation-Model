@@ -1,5 +1,7 @@
 "use client";
 
+import { shownPool } from "@/lib/playerPool";
+import { shownValue } from "@/lib/format";
 import { useFormat } from "@/lib/formatContext";
 import { useMemo, useState } from "react";
 import type { PoolPlayer } from "@/lib/league";
@@ -87,8 +89,8 @@ const MIN_SAMPLE = 5;
  * Re-measure if the value's formula changes: these were -12 / +18 on the old nine-
  * category scale, and that frame pinned every good player to its ceiling (2026-10-21).
  */
-const Y_MIN = -20;
-const Y_MAX = 36;
+type Axis = { min: number; max: number; ticks: number[] };
+const VALUE_AXIS: Axis = { min: -20, max: 36, ticks: [30, 20, 10, 0, -10, -20] };
 
 /*
  * The x-axis is the player's OWN season, anchored to his first game and his last: the line
@@ -212,6 +214,7 @@ export default function RollingValue({
   const games = useMemo(() => (log ? parseGames(log) : null), [log]);
   const format = useFormat();
   const valuer = useMemo(() => makeValuer(pool, format), [pool, format]);
+  const fp = format?.kind === "points";
 
   /**
    * One point per game from `MIN_SAMPLE` on, each a trailing `ROLL`-game moving average.
@@ -233,32 +236,39 @@ export default function RollingValue({
 
       // Dated by the LAST game in the window: this is what the player was worth as of
       // that night, which is how a trailing average is read.
-      out.push({ game: end, v: valueTotal(valuer(avg)), date: games[end - 1].date });
+      out.push({ game: end, v: shownValue(format, valueTotal(valuer(avg))), date: games[end - 1].date });
     }
     return out;
-  }, [games, valuer]);
+  }, [games, valuer, format]);
 
   if (!playerId) return null;
 
   return (
     <div className="rv">
-      <div className="rv-h">Rolling value</div>
+      <div className="rv-h">{fp ? "Rolling FP/G" : "Rolling value"}</div>
       {state === "loading" && <p className="rv-note">Loading…</p>}
       {state === "error" && <p className="rv-note">Game log unavailable.</p>}
       {state === "done" && series.length < 2 && (
         <p className="rv-note">Not enough games played to plot a trend.</p>
       )}
-      {series.length >= 2 && <Plot series={series} />}
+      {series.length >= 2 && <Plot series={series} axis={fp ? pointsAxis(pool) : VALUE_AXIS} points={fp} />}
     </div>
   );
 }
 
 /** Hold a value inside the fixed frame. See `Y_MIN` / `Y_MAX`. */
-const clamp = (v: number) => Math.max(Y_MIN, Math.min(Y_MAX, v));
+const clamp = (v: number, a: Axis) => Math.max(a.min, Math.min(a.max, v));
+/** A points league plots fantasy points a game, from zero to its best player's stretch. */
+function pointsAxis(pool: PoolPlayer[]): Axis {
+  const top = Math.max(20, ...pool.map((p) => shownPool(p)));
+  const step = top > 50 ? 20 : 10;
+  const max = Math.ceil((top * 1.15) / step) * step;
+  return { min: 0, max, ticks: Array.from({ length: max / step + 1 }, (_, i) => max - i * step) };
+}
 
 const DATE_FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
-function Plot({ series }: { series: Point[] }) {
+function Plot({ series, axis, points: fp }: { series: Point[]; axis: Axis; points: boolean }) {
   // Which point the pointer is over. Click also sets it, so the tooltip is reachable on
   // touch, where there is no hover at all — same approach as RankTrendChart.
   const [hover, setHover] = useState<number | null>(null);
@@ -276,7 +286,7 @@ function Plot({ series }: { series: Point[] }) {
   const lastGame = series[series.length - 1].game;
   const x = (game: number) =>
     PAD_L + (lastGame === 1 ? plotW / 2 : (plotW * (game - 1)) / (lastGame - 1));
-  const y = (v: number) => PAD_T + plotH * (1 - (clamp(v) - Y_MIN) / (Y_MAX - Y_MIN));
+  const y = (v: number) => PAD_T + plotH * (1 - (clamp(v, axis) - axis.min) / (axis.max - axis.min));
 
   const points = series
     .map((p) => `${x(p.game).toFixed(1)},${y(p.v).toFixed(1)}`)
@@ -284,7 +294,7 @@ function Plot({ series }: { series: Point[] }) {
   const last = series[series.length - 1];
 
   // Constant, like the axis they sit on.
-  const yTicks = [30, 20, 10, 0, -10, -20];
+  const yTicks = axis.ticks;
 
   const shown = hover != null ? series[hover] : null;
 
@@ -399,7 +409,7 @@ function Plot({ series }: { series: Point[] }) {
           role="tooltip"
         >
           <span className="rv-tip-v">
-            {shown.v >= 0 ? "+" : ""}
+            {!fp && shown.v >= 0 ? "+" : ""}
             {shown.v.toFixed(1)}
           </span>
           <span className="rv-tip-d">{DATE_FMT.format(new Date(shown.date))}</span>

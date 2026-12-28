@@ -1,5 +1,7 @@
 "use client";
 
+import { startingLayout } from "@/lib/gaugeSides";
+import { bestLineup, poolPoints, shownPool } from "@/lib/playerPool";
 import { useMemo, useState } from "react";
 import type { LeagueData, PoolPlayer } from "@/lib/league";
 import { teamAgg, type Agg } from "@/lib/playerPool";
@@ -48,9 +50,9 @@ const ELITE_COUNT = 20;
  */
 const COUNTED = 10;
 
-/** The ten most valuable players — a team's counting lineup. */
-const lineup = (players: PoolPlayer[]) =>
-  [...players].sort((a, b) => b.value - a.value).slice(0, COUNTED);
+/** The most valuable players a team can count: ten here, the starting slots elsewhere. */
+const lineup = (players: PoolPlayer[], n = COUNTED) =>
+  [...players].sort((a, b) => b.value - a.value).slice(0, n);
 
 export default function TradeView({
   league,
@@ -103,14 +105,23 @@ export default function TradeView({
   // It also makes the "after" honest: acquiring a star pushes your tenth man out of the
   // lineup rather than stacking his production on top of everyone else's.
   const myRosterAfter = [...mine.filter((p) => !give.includes(p.name)), ...getP];
+  const points = league.format?.kind === "points";
+  const layout = startingLayout(league);
   const before = teamAgg(lineup(mine));
   const after = teamAgg(lineup(myRosterAfter));
-
-  const points = league.format?.kind === "points";
-  const ptsShift = (after.FPTS ?? 0) - (before.FPTS ?? 0);
+  // A points league is judged on the lineup the slots allow, before and after.
+  const seated = (ps: PoolPlayer[]) => bestLineup(ps.filter((p) => p.lineupSlot !== "IR" || get.includes(p.name)), layout);
+  const seatsNow = points ? seated(mine) : [];
+  const seatsNext = points ? seated(myRosterAfter) : [];
+  const fpg = (ps: Array<PoolPlayer | null>) => ps.reduce((a, p) => a + (p ? shownPool(p) : 0), 0);
+  const ptsShift = fpg(seatsNext) - fpg(seatsNow);
   const valOut = giveP.reduce((a, p) => a + p.value, 0);
   const valIn = getP.reduce((a, p) => a + p.value, 0);
   const net = valIn - valOut;
+  // What the verdict goes by: your lineup's points in a points league, value elsewhere.
+  const edge = points ? (Math.abs(ptsShift) >= 0.5 ? ptsShift : net) : net;
+  const text = (p: PoolPlayer) => (points ? shownPool(p).toFixed(1) : p.value.toFixed(1));
+  const sum = (ps: PoolPlayer[]) => ps.reduce((a, p) => a + shownPool(p), 0);
   const active = giveP.length > 0 || getP.length > 0;
 
   /*
@@ -190,9 +201,9 @@ export default function TradeView({
     .slice()
     .sort((a, b) => b.trend - a.trend)
     .slice(0, 5)
-    .filter((p) => p.trend > 0.5);
+    .filter((p) => p.trend > (points ? 1.5 : 0.5));
   const targets = theirs
-    .filter((p) => p.value > 5.5 && p.trend < -0.5 && !eliteNames.has(p.name))
+    .filter((p) => p.value > (points ? 8 : 5.5) && p.trend < (points ? -1.5 : -0.5) && !eliteNames.has(p.name))
     .sort((a, b) => a.trend - b.trend)
     .slice(0, 5);
 
@@ -200,18 +211,19 @@ export default function TradeView({
     <div className="trade-layout">
       <div className="trade-main">
       <p className="caption ctx">
-        Build a deal by adding players to each side. Each player carries his season value{" "}
-        {points ? "in fantasy points" : `over all ${league.categories.length} categories`}; the deal is judged on the value that changes hands and on
-        how your best ten&apos;s per-game {points ? "" : "category "}totals move.
+        {points
+          ? "Build a deal by adding players to each side. It is judged on the fantasy points a game your best lineup gains or loses."
+          : `Build a deal by adding players to each side. Each player carries his season value over all ${league.categories.length} categories; the deal is judged on the value that changes hands and on how your best ten's per-game category totals move.`}
       </p>
       <div className="trade-board">
         <Side
           title="You give"
+          dynasty={league.format?.dynasty}
           subtitle={myTeamName}
           tone="out"
           pool={mine}
           selected={giveP}
-          total={valOut}
+          total={points ? sum(giveP) : valOut}
           onAdd={(n) => toggle(give, setGive, n)}
           onRemove={(n) => toggle(give, setGive, n)}
           onClear={() => setGive([])}
@@ -219,11 +231,12 @@ export default function TradeView({
 
         <Side
           title="You get"
+          dynasty={league.format?.dynasty}
           subtitle={dealTeam || `pick a team`}
           tone="in"
           pool={theirRoster}
           selected={getP}
-          total={valIn}
+          total={points ? sum(getP) : valIn}
           onAdd={(n) => toggle(get, setGet, n)}
           onRemove={(n) => toggle(get, setGet, n)}
           onClear={() => {
@@ -259,7 +272,7 @@ export default function TradeView({
       {active && (
         <div className={`trade-favors ${net > 0 ? "tf-you" : net < 0 ? "tf-them" : "tf-even"}`}>
           {Math.abs(net) < 0.05 ? (
-            <>An even trade by value</>
+            <>{points ? "An even trade" : "An even trade by value"}</>
           ) : net > 0 ? (
             <>&larr; Favors you by <strong>{net.toFixed(1)}</strong></>
           ) : (
@@ -294,7 +307,7 @@ export default function TradeView({
                   +
                 </span>
                 <span className="teq-name">{p.name}</span>
-                <span className="teq-val mono">{p.value.toFixed(1)}</span>
+                <span className="teq-val mono">{text(p)}</span>
               </button>
             ))}
           </div>
@@ -311,10 +324,10 @@ export default function TradeView({
               category count and roster spots are the context. Within half a point either
               way is a toss-up, decided by which categories you need. */}
           <RecLine
-            tone={net >= 0.5 ? "go" : net <= -0.5 ? "hold" : undefined}
-            why={`${net >= 0 ? "+" : ""}${net.toFixed(1)} season value; ${
+            tone={edge >= 0.5 ? "go" : edge <= -0.5 ? "hold" : undefined}
+            why={`${points ? "" : `${net >= 0 ? "+" : ""}${net.toFixed(1)} season value; `}${
               points
-                ? `${ptsShift >= 0 ? "+" : ""}${ptsShift.toFixed(1)} fantasy points a game for your best ${COUNTED}`
+                ? `your starting ${layout.length} ${ptsShift >= 0 ? "gain" : "lose"} ${Math.abs(ptsShift).toFixed(1)} fantasy points a game`
                 : `better in ${catUp} categor${catUp === 1 ? "y" : "ies"}, worse in ${catDown}`
             }${
               rosterDelta > 0
@@ -324,7 +337,7 @@ export default function TradeView({
                   : ""
             }`}
           >
-            {net >= 0.5 ? "Accept" : net <= -0.5 ? "Decline" : "Toss-up"}
+            {edge >= 0.5 ? "Accept" : edge <= -0.5 ? "Decline" : "Toss-up"}
           </RecLine>
           {/*
             A row of equal tiles rather than one big number with two labels trailing after
@@ -333,7 +346,7 @@ export default function TradeView({
             how many categories move each way, and where the roster spots go.
           */}
           <div className="tr-verdict">
-            <div className="tr-tile tr-tile-lead">
+            {!points && <div className="tr-tile tr-tile-lead">
               <span className="eyebrow">Net value</span>
               <span
                 className="tv-net-num mono"
@@ -349,11 +362,11 @@ export default function TradeView({
                     ? "in your favour"
                     : "in theirs"}
               </span>
-            </div>
+            </div>}
 
             <div className="tr-tile">
               <span className="eyebrow">Out</span>
-              <span className="tr-tile-v mono">{valOut.toFixed(1)}</span>
+              <span className="tr-tile-v mono">{(points ? sum(giveP) : valOut).toFixed(1)}</span>
               <span className="tr-count">
                 {giveP.length} {giveP.length === 1 ? "player" : "players"}
               </span>
@@ -361,7 +374,7 @@ export default function TradeView({
 
             <div className="tr-tile">
               <span className="eyebrow">In</span>
-              <span className="tr-tile-v mono">{valIn.toFixed(1)}</span>
+              <span className="tr-tile-v mono">{(points ? sum(getP) : valIn).toFixed(1)}</span>
               <span className="tr-count">
                 {getP.length} {getP.length === 1 ? "player" : "players"}
               </span>
@@ -377,7 +390,7 @@ export default function TradeView({
                     {ptsShift >= 0 ? "+" : ""}
                     {ptsShift.toFixed(1)}
                   </span>
-                  <span className="tr-count">best {COUNTED}</span>
+                  <span className="tr-count">starting {layout.length}</span>
                 </>
               ) : (
                 <>
@@ -404,19 +417,18 @@ export default function TradeView({
             </div>
           </div>
 
-          <div className="tr-shift">
+          {points ? <LineupShift layout={layout} now={seatsNow} next={seatsNext} /> : <div className="tr-shift">
             <div className="table-scroll">
               <table className="sheet">
                 <thead>
                   <tr>
-                    <th>{points ? "Stat" : "Category"}</th>
+                    <th>Category</th>
                     <th className="num">Now</th>
                     <th className="num">After</th>
                     <th className="num">Change</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {points && <ShiftRow label="Fantasy points" now={before.FPTS ?? 0} next={after.FPTS ?? 0} />}
                   {SHIFT_CATS.map((c) => (
                     <ShiftRow
                       key={c}
@@ -443,7 +455,7 @@ export default function TradeView({
                 </tbody>
               </table>
             </div>
-          </div>
+          </div>}
         </div>
       ) : (
         <div className="trade-result trade-result-idle">
@@ -485,6 +497,52 @@ export default function TradeView({
   );
 }
 
+/** Your lineup slot by slot, before and after the deal. */
+function LineupShift({ layout, now, next }: { layout: string[]; now: Array<PoolPlayer | null>; next: Array<PoolPlayer | null> }) {
+  const was = new Set(now.map((p) => p?.name));
+  const stays = new Set(next.map((p) => p?.name));
+  const cell = (p: PoolPlayer | null, changed: boolean, color: string) => (
+    <>
+      <td>{p ? <span style={changed ? { color, fontWeight: 600 } : undefined}>{p.name}</span> : "Empty"}</td>
+      <td className="num">{p ? shownPool(p).toFixed(1) : "—"}</td>
+    </>
+  );
+  const total = (ps: Array<PoolPlayer | null>) => ps.reduce((a, p) => a + (p ? shownPool(p) : 0), 0).toFixed(1);
+  return (
+    <div className="tr-shift">
+      <div className="table-scroll">
+        <table className="sheet">
+          <thead>
+            <tr>
+              <th>Slot</th>
+              <th>Now</th>
+              <th className="num">FP/G</th>
+              <th>After</th>
+              <th className="num">FP/G</th>
+            </tr>
+          </thead>
+          <tbody>
+            {layout.map((slot, i) => (
+              <tr key={i}>
+                <td>{slot}</td>
+                {cell(now[i], !stays.has(now[i]?.name), "var(--bad)")}
+                {cell(next[i], !was.has(next[i]?.name), "var(--good)")}
+              </tr>
+            ))}
+            <tr className="rc-totals">
+              <td>Total</td>
+              <td />
+              <td className="num">{total(now)}</td>
+              <td />
+              <td className="num">{total(next)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 const ratio = (a: Agg, made: string, att: string) => (a[att] ? a[made] / a[att] : 0);
 
 /** One side of the trade: what's on the block, then everyone you could add. */
@@ -500,7 +558,10 @@ function Side({
   onClear,
   showOwner,
   filter,
+  dynasty,
 }: {
+  /** Players are kept for years, so a pick shows his age. */
+  dynasty?: boolean;
   title: string;
   subtitle: string;
   tone: "in" | "out";
@@ -550,10 +611,10 @@ function Side({
             <span className="tp-pick-id">
               <span className="tp-pick-name"><PlayerLink name={p.name} /></span>
               <span className="tp-pick-meta">
-                {showOwner ? p.owner : `${p.nbaTeam} · ${p.position}`}
+                {showOwner ? p.owner : [p.nbaTeam, p.position, dynasty && p.age ? `age ${p.age}` : ""].filter(Boolean).join(" · ")}
               </span>
             </span>
-            <span className="tp-pick-val mono">{p.value.toFixed(1)}</span>
+            <span className="tp-pick-val mono">{poolPoints([p]) ? shownPool(p).toFixed(1) : p.value.toFixed(1)}</span>
             <button
               type="button"
               className="tp-x"
@@ -631,7 +692,7 @@ function TrendLine({
             {p.trend >= 0 ? "+" : ""}
             {p.trend.toFixed(1)}
           </span>{" "}
-          trend &middot; value <span className="mono">{p.value.toFixed(1)}</span>
+          trend &middot; {poolPoints([p]) ? "FP/G" : "value"} <span className="mono">{poolPoints([p]) ? shownPool(p).toFixed(1) : p.value.toFixed(1)}</span>
         </span>
       </div>
       <button type="button" className="chip trade-add" onClick={onAdd}>

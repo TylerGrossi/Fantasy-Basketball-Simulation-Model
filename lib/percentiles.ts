@@ -32,7 +32,9 @@ export type StatKey =
   | "STL"
   | "BLK"
   | "TO"
-  | "TW";
+  | "TW"
+  /** Points leagues: the fantasy points one kind of stat brings (POINT_PARTS). */
+  | `pts:${string}`;
 
 export interface StatSpec {
   key: StatKey;
@@ -110,7 +112,41 @@ export const STAT_GROUPS: Array<{ title: string; stats: StatSpec[] }> = [
 export const statGroups = (format?: LeagueFormat): typeof STAT_GROUPS =>
   format?.kind !== "points"
     ? STAT_GROUPS
-    : STAT_GROUPS.map((g, i) => (i ? g : { ...g, stats: [{ key: "FPTS", label: "Fantasy Points" }, ...g.stats] }));
+    : [
+        { title: "Fantasy points", stats: [{ key: "FPTS", label: "Per Game" }] },
+        {
+          title: "Where they come from",
+          stats: POINT_PARTS.filter((x) => x.of.some((k) => format.weights?.[k])).map((x) => ({
+            key: `pts:${x.of[0]}` as StatKey,
+            label: x.label,
+          })),
+        },
+      ];
+
+/** What a points league's scoring adds up from, makes and misses of one shot together. */
+const POINT_PARTS: Array<{ label: string; of: string[] }> = [
+  { label: "Points", of: ["PTS"] },
+  { label: "Rebounds", of: ["REB"] },
+  { label: "Assists", of: ["AST"] },
+  { label: "Steals", of: ["STL"] },
+  { label: "Blocks", of: ["BLK"] },
+  { label: "Field Goals", of: ["FGM", "FGA"] },
+  { label: "Free Throws", of: ["FTM", "FTA"] },
+  { label: "Threes", of: ["3PM", "3PA"] },
+  { label: "Double-Doubles", of: ["DD"] },
+  { label: "Triple-Doubles", of: ["TD"] },
+  { label: "40+ Point Games", of: ["PT40", "PT50"] },
+  { label: "Turnovers", of: ["TO"] },
+];
+/** The fantasy points a game each part brings, for a line in this format. */
+export function pointParts(format: LeagueFormat, line: Record<string, number>): Array<{ label: string; key: StatKey; pts: number }> {
+  const w = format.weights ?? {};
+  return POINT_PARTS.filter((x) => x.of.some((k) => w[k])).map((x) => ({
+    label: x.label,
+    key: `pts:${x.of[0]}` as StatKey,
+    pts: x.of.reduce((a, k) => a + statPoints(w, line, k), 0),
+  }));
+}
 
 /**
  * Games a player needs in the window before they join the REFERENCE population.
@@ -320,6 +356,11 @@ export function percentileRows(
    * it. The independently computed `def` is what confirms the drift is that small.
    */
   const valueOf = (x: PoolPlayer, key: StatKey): number | null => {
+    if (key.startsWith("pts:") && format) {
+      const win = basis === "30D" ? x.last30 : basis === "15D" ? x.last15 : undefined;
+      const line = (basis === "Regular" ? x : win) as unknown as Record<string, number> | undefined;
+      return line ? (pointParts(format, line).find((q) => q.key === key)?.pts ?? null) : null;
+    }
     if (key !== "OFF" && key !== "DEF" && key !== "OTHER") return statValue(x, key, basis);
     const parts = split(x);
     if (!parts) return null;

@@ -77,7 +77,10 @@ export default function PointsScoring({ league, meId, gp }: { league: LeagueData
           { key: "low", label: "Low", num: true, leader: true },
           { key: "tops", label: "Top score", num: true, title: "Weeks with the league's highest score" },
           ...(hasGp
-            ? [{ key: "gp", label: "GP", num: true }, { key: "fpg", label: "FP/G", num: true, leader: true, title: "Fantasy points per player game" }]
+            ? [
+                { key: "gp", label: league.format?.oneGame ? "Games counted" : "GP", num: true },
+                { key: "fpg", label: "Per game", num: true, leader: true, title: "Fantasy points per player game" },
+              ]
             : []),
         ]}
         rows={rows}

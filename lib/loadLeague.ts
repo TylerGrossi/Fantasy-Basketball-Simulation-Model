@@ -11,7 +11,7 @@ import { liveAvailability } from "./liveAvailability";
 import { cookies } from "next/headers";
 import { fantasyPoints, FORMAT_COOKIE, FPTS, parseChoice, type FormatChoice } from "./format";
 import { applyFormat, measureCv, revalue } from "./formatLeague";
-import { buildSleeperLeague, sleeperWeights } from "./sleeper";
+import { countedScores, buildSleeperLeague, sleeperWeights } from "./sleeper";
 import { fetchSleeper } from "./sleeperFetch";
 import { todaysGameLeft } from "./liveMatchup";
 import { etDate } from "./dates";
@@ -148,7 +148,7 @@ export async function loadBoxScores(): Promise<BoxScores | null> {
   }
   const league = await pickedLeague();
   if (!league) return box;
-  if (league.format!.platform === "sleeper") return null; // ESPN's box scores, not that league's
+  if (league.format!.platform === "sleeper") return countedScores.get(league) ?? null; // its own, not ESPN's
   return withLinePoints(box, league, false);
 }
 

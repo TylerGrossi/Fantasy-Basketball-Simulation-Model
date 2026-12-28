@@ -113,11 +113,12 @@ export default function StreamersView({
         drop: r.drop?.name ?? null,
         plays: me?.playing ?? new Set<string>(),
         starts: me?.starts ?? new Set<string>(),
-        gained: oneGame ? round1(e.expectedCats - base.expectedCats) : e.started - base.started,
+        fpg: t.points ? r.add.avg[league.stats.indexOf("FPTS")] : 0,
+        gained: t.points ? round1(e.expectedCats - base.expectedCats) : e.started - base.started,
         win: matchupOutcome(league, e.moments, oppMoments).win,
       };
     });
-  }, [picks, prep, base.started, base.expectedCats, oneGame, league, oppMoments, win.dates]);
+  }, [picks, prep, base.started, base.expectedCats, t.points, league, oppMoments, win.dates]);
 
   const q = foldName(query.trim());
   const filtered = rows
@@ -193,9 +194,10 @@ export default function StreamersView({
                   </th>
                 );
               })}
+              {t.points && <th className="num" title="Fantasy points a game">FP/G</th>}
               <th className="num">
-                <button type="button" className="th-sort" onClick={() => setSort("starts")} title={oneGame ? "Points he adds to your projected week, after the drop" : "Games he adds to your lineup, after the drop and anyone he pushes to the bench"}>
-                  {oneGame ? "Points" : "Starts"}{sort === "starts" ? " ▾" : ""}
+                <button type="button" className="th-sort" onClick={() => setSort("starts")} title={t.points ? "Points he adds to your projected week, after the drop" : "Games he adds to your lineup, after the drop and anyone he pushes to the bench"}>
+                  {t.points ? "Points" : "Starts"}{sort === "starts" ? " ▾" : ""}
                 </button>
               </th>
               <th className="num">
@@ -226,9 +228,10 @@ export default function StreamersView({
                     </td>
                   );
                 })}
+                {t.points && <td className="num mono">{r.fpg.toFixed(1)}</td>}
                 <td className={`num mono ${r.gained > 0 ? "fs-up" : r.gained < 0 ? "fs-down" : ""}`}>
                   {r.gained > 0 ? "+" : ""}
-                  {oneGame ? r.gained.toFixed(t.dp) : r.gained}
+                  {t.points ? r.gained.toFixed(t.dp) : r.gained}
                 </td>
                 <td className={`num mono ${r.win - baseWin > 0.0005 ? "fs-up" : r.win - baseWin < -0.0005 ? "fs-down" : ""}`}>
                   {pts(r.win)}

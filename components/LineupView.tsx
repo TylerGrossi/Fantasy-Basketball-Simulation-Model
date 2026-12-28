@@ -1,5 +1,7 @@
 "use client";
 
+import type { PoolPlayer } from "@/lib/league";
+import { bestLineup } from "@/lib/playerPool";
 import { Fragment, useMemo, useState, type DragEvent } from "react";
 import { careerOrder } from "@/lib/catOrder";
 import { categoryValue, formatValue } from "@/lib/league";
@@ -24,6 +26,8 @@ export interface LineupPlayer {
   status: string;
   /** Per-game averages, in `stats` order. */
   avg: number[];
+  /** Points leagues: what he is projected to score you in the rest of the week. */
+  weekPts?: number;
 }
 
 interface Props {
@@ -34,6 +38,8 @@ interface Props {
   slots: number;
   /** The slots by name, in a format with its own (lib/format.ts). */
   layout?: string[];
+  /** A points league: fantasy points a game and for the week, no category totals. */
+  points?: boolean;
 }
 
 /** The columns ESPN shows that this export can actually fill. */
@@ -127,6 +133,12 @@ function autoFill(players: LineupPlayer[], layout: string[], val: (p: LineupPlay
   });
 }
 
+/** The best legal lineup outright (lib/playerPool.ts), healthy players first. */
+function seatBest(players: LineupPlayer[], layout: string[], val: (p: LineupPlayer) => number) {
+  const rows = players.map((p) => ({ ...p, position: p.position ?? "", value: val(p) - (p.injured ? 1000 : 0) }) as unknown as PoolPlayer);
+  return bestLineup(rows, layout).map((p) => p?.name ?? null);
+}
+
 /**
  * Interactive lineup builder — ESPN's own board: one row per named slot (PG…UTIL), drag
  * a bench player onto a slot to fill or swap it, with a click-to-select fallback on every
@@ -155,7 +167,9 @@ export default function LineupView({
   lowerIsBetter,
   slots,
   layout: slotNames,
+  points = false,
 }: Props) {
+  const weekOf = (p: LineupPlayer) => p.weekPts ?? 0;
   const idx = useMemo(() => {
     const m: Record<string, number> = {};
     stats.forEach((s, i) => (m[s] = i));
@@ -174,13 +188,14 @@ export default function LineupView({
   }, [slots, slotNames]);
 
   /** The lineup the app would pick for you, under the current value mode. */
+  const fill = points ? seatBest : autoFill;
   const best = useMemo(
-    () => autoFill(players, layout, valueOf),
-    [players, layout, valueOf]
+    () => fill(players, layout, valueOf),
+    [fill, players, layout, valueOf]
   );
 
   const [assigned, setAssigned] = useState<(string | null)[]>(() =>
-    autoFill(players, layout, (p) => p.value)
+    fill(players, layout, (p) => p.value)
   );
   // Which card is mid-drag, so a drop target can style itself as "will land here" and so
   // Firefox — which doesn't reliably surface dataTransfer payloads on dragover — always
@@ -284,7 +299,7 @@ export default function LineupView({
       <div className="lu-main">
         <div className="lu-toolbar">
           <div className="controls lu-modes" role="group" aria-label="Value basis">
-            <span className="lu-modes-l">Value</span>
+            <span className="lu-modes-l">{points ? "FP/G" : "Value"}</span>
             {VALUE_MODES.map((m) => (
               <button
                 key={m.key}
@@ -322,7 +337,7 @@ export default function LineupView({
               <tr>
                 <th className="lu-slot-h">Slot</th>
                 <th>Player</th>
-                <th className="num">Value</th>
+                <th className="num">{points ? "FP/G" : "Value"}</th>
                 <th className="num">GL</th>
                 <th className="num">PTS</th>
                 <th className="num">REB</th>
@@ -349,6 +364,7 @@ export default function LineupView({
                     player={p}
                     idx={idx}
                     mode={mode}
+                    points={points}
                     highlight={openTo}
                     dragging={!!p && dragName === p.name}
                     onDragStartPlayer={(n) => setDragName(n)}
@@ -401,7 +417,7 @@ export default function LineupView({
               <tr>
                 <th className="lu-slot-h">Pos</th>
                 <th>Player</th>
-                <th className="num">Value</th>
+                <th className="num">{points ? "FP/G" : "Value"}</th>
                 <th className="num">GL</th>
                 <th className="num">PTS</th>
                 <th className="num">REB</th>
@@ -432,6 +448,7 @@ export default function LineupView({
                       player={p}
                       idx={idx}
                       mode={mode}
+                      points={points}
                       bench
                       dragging={dragName === p.name}
                       onDragStartPlayer={(n) => setDragName(n)}
@@ -458,6 +475,8 @@ export default function LineupView({
           is open; otherwise drag them onto the starter you want to replace.
         </p>
 
+        {!points && (
+        <>
         <h2>Full stats</h2>
         <p className="caption">Every column, for when the rows above aren&rsquo;t enough.</p>
         <DetailTable
@@ -476,6 +495,8 @@ export default function LineupView({
           pair={pair}
           mode={mode}
         />
+        </>
+        )}
       </div>
 
       <aside className="lu-rail">
@@ -487,9 +508,9 @@ export default function LineupView({
             warn={!full}
           />
           <RailTile
-            label="Lineup value"
-            value={`${valueSum >= 0 ? "+" : ""}${valueSum.toFixed(1)}`}
-            sub={`${(valueSum - bestValue >= 0 ? "+" : "") + (valueSum - bestValue).toFixed(1)} vs best ten`}
+            label={points ? "Lineup FP/G" : "Lineup value"}
+            value={`${!points && valueSum >= 0 ? "+" : ""}${valueSum.toFixed(1)}`}
+            sub={`${(valueSum - bestValue >= 0 ? "+" : "") + (valueSum - bestValue).toFixed(1)} vs best ${layout.length === 10 ? "ten" : layout.length}`}
             warn={valueSum < bestValue - 0.05}
           />
           <RailTile
@@ -500,6 +521,24 @@ export default function LineupView({
           />
         </div>
 
+        {points ? (
+          <>
+            <h3 className="lu-rail-h">Points this week</h3>
+            <div className="lu-totals lu-totals-names">
+              {[...starters].sort((x, y) => weekOf(y) - weekOf(x)).map((p) => (
+                <div className="lu-total-row" key={p.name}>
+                  <span className="lu-total-l">{p.name}</span>
+                  <span className="lu-total-v mono">{weekOf(p).toFixed(1)}</span>
+                </div>
+              ))}
+              <div className="lu-total-row">
+                <span className="lu-total-l"><strong>Total</strong></span>
+                <span className="lu-total-v mono">{starters.reduce((t, p) => t + weekOf(p), 0).toFixed(1)}</span>
+              </div>
+            </div>
+          </>
+        ) : (
+        <>
         {/* The point of the page: what the current ten produce, and where that is short
             of the best available ten. Green/red is vs that benchmark, not an opponent. */}
         <h3 className="lu-rail-h">Projected per game</h3>
@@ -524,9 +563,11 @@ export default function LineupView({
             );
           })}
         </div>
+        </>
+        )}
         <div className="controls lu-rail-controls">
           <button type="button" className="chip" onClick={() => setAssigned(best)}>
-            Reset to best ten
+            Reset to best {layout.length === 10 ? "ten" : layout.length}
           </button>
           <button
             type="button"
@@ -547,6 +588,7 @@ function SlotRow({
   player,
   idx,
   mode,
+  points,
   bench,
   highlight,
   dragging,
@@ -562,6 +604,7 @@ function SlotRow({
   player?: LineupPlayer;
   idx: Record<string, number>;
   mode: ValueMode;
+  points?: boolean;
   bench?: boolean;
   highlight?: boolean;
   dragging?: boolean;
@@ -629,7 +672,7 @@ function SlotRow({
         )}
       </td>
       <td className="num">
-        {player ? `${v >= 0 ? "+" : ""}${v.toFixed(1)}` : "—"}
+        {player ? (points ? v.toFixed(1) : `${v >= 0 ? "+" : ""}${v.toFixed(1)}`) : "—"}
       </td>
       <td className="num">{player ? player.gamesLeft : "—"}</td>
       <td className="num">{stat("PTS")}</td>

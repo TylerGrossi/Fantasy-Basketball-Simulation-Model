@@ -204,8 +204,9 @@ export function buildWeekRecap({
     oppId,
     board,
     matchup,
+    // One counted score a player: Points by player above already lists them all.
     // Each team panel: the box score, or the same players day by day (owner, 2026-11-10).
-    mine: (
+    mine: league.format?.oneGame ? null : (
       <BoxDayToggle
         box={
           <PlayerBoxTable
@@ -228,7 +229,7 @@ export function buildWeekRecap({
         hasDays={story.gameDates.length > 0 && story.focus.players.length > 0}
       />
     ),
-    opp: (
+    opp: league.format?.oneGame ? null : (
       <BoxDayToggle
         box={
           <PlayerBoxTable

@@ -1,5 +1,6 @@
 "use client";
 
+import GameSpread from "./GameSpread";
 import { useEffect, useMemo, useState } from "react";
 import type { LeagueData, PoolPlayer } from "@/lib/league";
 import type { ArchivedPool } from "@/lib/loadLeague";
@@ -246,6 +247,7 @@ function PlayerDetail({
   onPick: (name: string) => void;
 }) {
   const format = useFormat();
+  const points = format?.kind === "points";
   const [code, sev] = playerStatus(p.status);
   const shot = headshotUrl(p.playerId);
   const fantasyTeam = p.owner === "FA" ? "Free Agent" : p.owner;
@@ -395,7 +397,7 @@ function PlayerDetail({
                 look like they disagree. */}
             {p.statSource === "blend" && rp.statSource === "current" && (
               <div className="pd-source">
-                {rp.gp} {rp.gp === 1 ? "game" : "games"} into 2026-27 — Value blends in
+                {rp.gp} {rp.gp === 1 ? "game" : "games"} into 2026-27 — {points ? "FP/G" : "Value"} blends in
                 2025-26 until 10 games
               </div>
             )}
@@ -427,7 +429,7 @@ function PlayerDetail({
               player who has not played yet is shown on last season's archive, and the
               current pool's copy of that line is valued against a different pool — so the
               table's VAL and the Total Value bar printed two numbers for one season. */}
-          <WindowTable p={rp} points={format?.kind === "points"} />
+          <WindowTable p={rp} points={points} />
           <RollingValue
             key={`rv-${src.season}`}
             playerId={p.playerId}
@@ -553,10 +555,14 @@ function PlayerDetail({
               {/* Every panel follows the season picker (owner, 2026-10-21): the picked
                   season's row (`rp`) against that season's pool, and that season's game
                   log below — not the bars on one season and the rest on another. */}
-              <CategoryShape player={rp} pool={src.pool} inBlend={inBlend} />
+              {points ? (
+                <GameSpread key={`gs-${p.playerId ?? p.name}-${src.season}`} playerId={p.playerId} pool={src.pool} season={src.season} />
+              ) : (
+                <CategoryShape player={rp} pool={src.pool} inBlend={inBlend} />
+              )}
               <SimilarPlayers player={rp} pool={src.pool} />
             </div>
-            <UsageEfficiency player={rp} pool={src.pool} onPick={onPick} />
+            {!points && <UsageEfficiency player={rp} pool={src.pool} onPick={onPick} />}
           </>
         )}
 
@@ -760,7 +766,7 @@ function WindowTable({ p, points }: { p: PoolPlayer; points?: boolean }) {
             {cats.map((c) => (
               <th key={c}>{c}</th>
             ))}
-            <th className="pd-wt-val">Val</th>
+            {!points && <th className="pd-wt-val">Val</th>}
           </tr>
         </thead>
         <tbody>
@@ -772,11 +778,11 @@ function WindowTable({ p, points }: { p: PoolPlayer; points?: boolean }) {
                 <td>{r.has ? r.gp : "—"}</td>
                 {cats.map((c) => {
                   const x = r.has ? statValue(p, c, r.basis) : null;
-                  return <td key={c}>{x == null ? "—" : x.toFixed(1)}</td>;
+                  return <td key={c} className={c === "FPTS" ? "pd-wt-val" : undefined}>{x == null ? "—" : x.toFixed(1)}</td>;
                 })}
-                <td className="pd-wt-val">
+                {!points && <td className="pd-wt-val">
                   {v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}`}
-                </td>
+                </td>}
               </tr>
             );
           })}

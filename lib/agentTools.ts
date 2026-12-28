@@ -15,6 +15,7 @@
  *    prose beats JSON here: it costs fewer tokens and the model quotes it more faithfully.
  */
 
+import { poolPoints, shownPoolText } from "./playerPool";
 import { KIND_LABELS, STAT_LABELS, type LeagueFormat } from "./format";
 import { getDraftSeason, gradeFor, loadDraftData, neutralRows, type DraftedPick } from "./draftSeason";
 import type { LeagueData, PoolPlayer, StandingRow, ScoreboardRow } from "./league";
@@ -107,8 +108,8 @@ function playerLine(p: PoolPlayer): string {
 
   // Value in all three windows, each with its trend — the card's three basis tiles.
   bits.push(
-    `value ${signed(p.value)} (season), ${signed(p.recent)} (30d, trend ${signed(p.trend)}), ` +
-      `${signed(p.recent15)} (15d, trend ${signed(p.trend15)})`
+    `${poolPoints([p]) ? "fantasy points a game" : "value"} ${shownPoolText(p)} (season), ${shownPoolText(p, "recent")} (30d, trend ${signed(p.trend)}), ` +
+      `${shownPoolText(p, "recent15")} (15d, trend ${signed(p.trend15)})`
   );
 
   bits.push(
@@ -159,7 +160,7 @@ function playerLine(p: PoolPlayer): string {
 function shortLine(p: PoolPlayer): string {
   return (
     `${p.name} (${p.position || "?"}, ${p.nbaTeam || "?"}) — ${ownerLabel(p.owner)}; ` +
-    `val ${signed(p.value)}, 15d ${signed(p.trend15)}; ` +
+    `${poolPoints([p]) ? "FP/G" : "val"} ${shownPoolText(p)}, 15d ${signed(p.trend15)}; ` +
     `${p.PTS.toFixed(1)}p ${p.REB.toFixed(1)}r ${p.AST.toFixed(1)}a ` +
     `${p.STL.toFixed(1)}s ${p.BLK.toFixed(1)}b ${p["3PM"].toFixed(1)}3 ${p.TO.toFixed(1)}to ` +
     `${p.DD.toFixed(1)}dd; FG ${pct(p.fgPct)} FT ${pct(p.ftPct)} 3P ${pct(p.tpPct)}; ` +
@@ -714,7 +715,7 @@ export function createToolRunner(
               roster
                 .map(
                   (p) =>
-                    `${p.name} (${p.position || "?"} ${signed(p.value)}` +
+                    `${p.name} (${p.position || "?"} ${shownPoolText(p)}` +
                     `${playerStatus(p.status)[1] === "out" ? " OUT" : ""})`
                 )
                 .join(", ")
@@ -740,7 +741,22 @@ export function createToolRunner(
         );
         const row = standings.find((s) => s.teamName === matched);
         if (!row) return `No season totals found for team "${wanted}".`;
-        const cats = [...(league.format?.kind === "points" ? ["FPTS"] : []), "PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FG%", "FT%", "3P%", "DD"];
+        if (league.format?.kind === "points") {
+          // No categories to rank: the weekly score is the whole game.
+          const f = league.stats.indexOf("FPTS");
+          const weeks = (id: number) =>
+            (league.periodResults ?? [])
+              .filter((x) => league.seasonOver || x.period < league.leaguePeriod)
+              .flatMap((x) => x.games.flatMap((g) => (g.homeId === id ? [g.home[f]] : g.awayId === id ? [g.away[f]] : [])));
+          const avg = (id: number) => { const w = weeks(id); return w.length ? w.reduce((a, b) => a + b, 0) / w.length : 0; };
+          const mine = weeks(row.teamId);
+          const place = 1 + standings.filter((s) => avg(s.teamId) > avg(row.teamId)).length;
+          return (
+            `This is a points league, so there are no category ranks. ${row.teamName} averages ${avg(row.teamId).toFixed(1)} fantasy points a week, ` +
+            `${ordinal(place)} of ${standings.length}. Weekly scores: ${mine.map((x) => x.toFixed(1)).join(", ")}.`
+          );
+        }
+        const cats = ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FG%", "FT%", "3P%", "DD"];
         const parts = cats
           .map((c) => {
             const rk = leagueRank(standings, row.teamId, c);
@@ -941,7 +957,7 @@ export function createToolRunner(
           live
             ? `Win probability ${(odds.win * 100).toFixed(1)}%, with games still to play.`
             : "Every game is played, so this is the FINAL result, not a projection.",
-          "By category: " +
+          league.format?.kind === "points" ? "" : "By category: " +
             rows
               .map(
                 (r: ScoreboardRow) =>
@@ -1210,7 +1226,7 @@ export function createToolRunner(
             `- ${p.name} (${p.nbaTeam}, ${p.position || "?"})${label ? ` [${label}]` : ""}: ` +
               `${games.length} game${games.length === 1 ? "" : "s"} - ` +
               games.map((d) => `${dayLabel(d)} ${sched.teams[p.nbaTeam][d]}`).join(", ") +
-              ` | value ${signed(p.value)}, 15d ${signed(p.recent15)} | ` +
+              ` | ${poolPoints([p]) ? "FP/G" : "value"} ${shownPoolText(p)}, 15d ${shownPoolText(p, "recent15")} | ` +
               `${p.PTS.toFixed(1)}p ${p.REB.toFixed(1)}r ${p.AST.toFixed(1)}a ` +
               `${p.STL.toFixed(1)}s ${p.BLK.toFixed(1)}b ${p["3PM"].toFixed(1)} 3PM`
           );
@@ -1307,11 +1323,12 @@ function formatNote(f: LeagueFormat): string {
   const w = Object.entries(f.weights ?? {}).map(([k, v]) => `${STAT_LABELS[k] ?? k} ${v}`).join(", ");
   return (
     `It is a POINTS league, the higher weekly total wins. Points: ${w}. FPTS is fantasy points. ` +
+    (f.dynasty ? "It is a DYNASTY league: rosters carry over every season and draft picks can be traded, so weigh age and long-term worth in trades. " : "") +
     (f.oneGame
       ? "Only ONE game per starter counts each week: a manager locks in a score or waits for the next game, so ceiling matters more than games played. "
       : "") +
     "Think in fantasy points, never in categories or punts. " +
-    '"Value" is fantasy points a game above a replacement-level player: '
+    'Players are rated by fantasy points a game (FP/G): '
   );
 }
 

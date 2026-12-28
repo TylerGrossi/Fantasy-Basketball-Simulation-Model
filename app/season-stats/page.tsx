@@ -66,7 +66,7 @@ export default async function Page() {
 
       <h2>Player contributions</h2>
       {league.format?.kind === "points" ? (
-        <SeasonPoints players={players} weights={league.format.weights ?? {}} />
+        <SeasonPoints players={players} weights={league.format.weights ?? {}} oneGame={league.format.oneGame} />
       ) : (
         <SeasonStatsView players={players} teamTotals={teamTotals} />
       )}

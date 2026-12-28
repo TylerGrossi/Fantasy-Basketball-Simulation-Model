@@ -39,7 +39,7 @@ export function PointsMatchups({ league, r, teamName, me }: {
                   {best && (
                     <div className="pr-sub">
                       <span><PlayerLink name={best.name} /> <span className="mono">{(best.week * best.gp).toFixed(1)}</span></span>
-                      {gp > 0 && <span className="mono">{gp} GP</span>}
+                      {gp > 0 && !league.format?.oneGame && <span className="mono">{gp} GP</span>}
                     </div>
                   )}
                 </div>

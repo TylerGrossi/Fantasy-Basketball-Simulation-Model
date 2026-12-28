@@ -1,5 +1,7 @@
 "use client";
 
+import { shownPool } from "@/lib/playerPool";
+import { useFormat } from "@/lib/formatContext";
 import { useMemo } from "react";
 import type { PoolPlayer } from "@/lib/league";
 import { CAT_AXES, gamesFor, makeZVector, minGamesFor } from "@/lib/percentiles";
@@ -45,7 +47,20 @@ export default function SimilarPlayers({
   player: PoolPlayer;
   pool: PoolPlayer[];
 }) {
+  const format = useFormat();
   const rows = useMemo(() => {
+    if (format?.kind === "points") {
+      // Like for like here means the same scoring from the same spot, so by fantasy points
+      // among players who share a position.
+      const slots = (p: PoolPlayer) => (p.eligibleSlots?.length ? p.eligibleSlots : [p.position]);
+      const mine = slots(player);
+      const min = minGamesFor(pool, "Regular");
+      return pool
+        .filter((p) => p.name !== player.name && gamesFor(p, "Regular") >= min && slots(p).some((s) => mine.includes(s)))
+        .map((p) => ({ p, d: Math.abs(shownPool(p) - shownPool(player)) }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, N);
+    }
     const vec = makeZVector(pool);
     const mine = vec(lineOf(player));
     const min = minGamesFor(pool, "Regular");
@@ -54,7 +69,7 @@ export default function SimilarPlayers({
       .map((p) => ({ p, d: distance(mine, vec(lineOf(p))) }))
       .sort((a, b) => a.d - b.d)
       .slice(0, N);
-  }, [player, pool]);
+  }, [player, pool, format]);
 
   if (!rows.length) return null;
 
@@ -68,7 +83,7 @@ export default function SimilarPlayers({
   return (
     <section className="pd-sheet">
       <div className="pd-sheet-h">
-        <h2>Similar Players</h2>
+        <h2>{format?.kind === "points" ? "Same Scoring at His Position" : "Similar Players"}</h2>
       </div>
 
       {/*
@@ -89,7 +104,7 @@ export default function SimilarPlayers({
                 {p.owner === "FA" ? "Free Agent" : p.owner}
               </span>
             </span>
-            <span className="pd-sim-pct mono">{pct(d)}</span>
+            <span className="pd-sim-pct mono">{format?.kind === "points" ? shownPool(p).toFixed(1) : pct(d)}</span>
           </PlayerLink>
         ))}
       </div>
