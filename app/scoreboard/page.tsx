@@ -60,7 +60,7 @@ export default async function Page({
   if (league.format?.kind === "roto") {
     return <p className="notice">A roto league has no weekly matchups. The standings are on Home.</p>;
   }
-  // One counted game a week (Sleeper Lock-In): no daily lineup to plan or bench.
+  // One counted game a week (Sleeper Lock-In): no crowded nights, so no Bench section.
   const oneGame = !!league.format?.oneGame;
 
   const weeks = weekOptions(league, me.id);
@@ -248,7 +248,7 @@ export default async function Page({
         <a href="#odds">Win Prob</a>
         <a href="#projections">{oneGame ? "Lock" : "Projections"}</a>
         <a href="#streamers">Streamers</a>
-        {!oneGame && <a href="#planner">Planner</a>}
+        <a href="#planner">Planner</a>
         {!fw && !oneGame && <a href="#bench">Bench</a>}
       </nav>
       </div>
@@ -382,7 +382,6 @@ export default async function Page({
         />
       </section>
 
-      {!oneGame && (
       <section id="planner" className="cm-sec">
         <h2 className="cm-h">Week Planner</h2>
         <WeekPlanner
@@ -395,7 +394,6 @@ export default async function Page({
           longTermValues={plannerLongTerm}
         />
       </section>
-      )}
 
       {/* Bench Strategy: not on a future week (owner, 2026-12-06). */}
       {!fw && !oneGame && (

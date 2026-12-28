@@ -134,7 +134,7 @@ export function oneGameStreamers(
   roster: PlayerRow[],
   teamMoments: Moments,
   oppMoments: Moments,
-  { hasOpenSpot = false, untouchables = new Set<string>(), limit = Infinity, horizon }: StreamerOptions = {}
+  { hasOpenSpot = false, untouchables = new Set<string>(), limit = Infinity, horizon, pick = "net" }: StreamerOptions = {}
 ): { baseline: { win: number; expectedCats: number }; results: StreamerResult[] } {
   const f = league.stats.indexOf("FPTS");
   const cv = league.format?.cv ?? 0.4;
@@ -166,7 +166,8 @@ export function oneGameStreamers(
       const t = total([...without(weekNow), now]);
       const deltaCats = t.mean - baseNow.mean;
       const seasonCost = weeks > 0 && drop ? (baseLater.mean - total([...without(typical), later]).mean) * weeks : 0;
-      const net = deltaCats - seasonCost;
+      if (pick === "safe" && seasonCost > 1e-6) continue;
+      const net = pick === "net" ? deltaCats - seasonCost : deltaCats;
       // Equal on points (two players who never start): drop the lesser one.
       if (!best || net > best.net + 1e-9 || (Math.abs(net - best.net) <= 1e-9 && (drop?.value ?? 0) < (best.drop?.value ?? 0))) {
         const mu = [...teamMoments.mu];

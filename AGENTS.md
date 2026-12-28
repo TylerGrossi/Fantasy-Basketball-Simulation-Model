@@ -274,6 +274,8 @@ format branch must be `if (league.format)`.
   from the same weekly totals. `lib/sleeper.ts` builds the same shape from Sleeper's API.
 - One-game weeks (Sleeper Lock-In) are `lib/oneGame.ts`: a player is worth his best use of the
   games left, and a game is locked when it beats what waiting is worth.
+  Streamers and the Week Planner keep their grids there, but seat the week once
+  (`seatWeek` in `lib/planner.ts`) and count points gained instead of starts.
 - `/api/live` and `/api/gameday` are cached by URL, so the format goes in the URL as `fmt`.
 - `npm run check:formats` rebuilds the owner's league from scratch and must match the export.
   Run it after touching any of these files, `probability.ts`, `percentiles.ts` or `seasonOdds.ts`.
@@ -537,6 +539,18 @@ is moment arithmetic plus the Poisson-binomial DP, so a 1,274-scenario sweep tak
 and re-runs instantly on every toggle. Verified against an independent Python
 implementation on the real league data: identical top-10 pickups AND drops, baseline
 agreeing to 1.1e-7.
+
+**SCHEDULE-FIRST REWORK (owner, 2026-12-20, third try: "I like the schedule, but I don't
+like the way we test people"; no KPI tiles, no category table).** Modelled on the
+schedule-grid tools (Hashtag Basketball's streaming grid, Basketball Monster / Rotowire
+schedule grids, Ottoneu's schedule view). Streamers is free agents x days: each cell says if
+he would START for you that night, day headers show your open lineup spots and filter on
+tap, rows end in Starts, Win (pts) and the drop (`pick: "safe"` when "Keep my season safe"
+is on), and Try puts him on the planner grid. The Week Planner is the grid: Optimize, Clear,
+"Try a player" and Options up top, the plan as one line per move, and try-outs as dashed
+rows (day + drop selects, starts and win before -> after, Add to plan). Both read
+`lib/usePlanPrep.ts`, so every number comes from `evaluatePlan`; try-outs are shared in
+memory by `lib/tryouts.ts`.
 
 **Bench** (`lib/bench.ts`) reuses the same subtraction: play-all vs bench-all, plus a
 per-player "what if they sat" column the Streamlit version never had (it only did the

@@ -13,8 +13,9 @@ import { applyFormat, slotLines } from "../../lib/formatLeague";
 import { PRESETS, type LeagueFormat } from "../../lib/format";
 import { matchupOutcome } from "../../lib/probability";
 import { sideMoments, type LeagueData } from "../../lib/league";
-import { projectedSides, snapshotLive } from "../../lib/gaugeSides";
-import { weekWorth } from "../../lib/oneGame";
+import { moveWindow, projectedSides, snapshotLive } from "../../lib/gaugeSides";
+import { oneGameSide, oneGameStreamers, weekWorth } from "../../lib/oneGame";
+import { evaluatePlan, optimizePlan, preparePlan } from "../../lib/planner";
 import { etDate } from "../../lib/dates";
 
 const dir = path.join(process.cwd(), "public", "data");
@@ -90,5 +91,33 @@ for (let k = 0; k < N; k++) {
   }
   sum += got;
 }
-check("lock-in value vs simulation", w.mean - sum / N, 0.15);
+check("lock-in value vs simulation", Math.abs(w.mean - sum / N), 0.15);
+
+// Lock-In moves: the Week Planner must price a pickup exactly as Streamers does.
+{
+  const f: LeagueFormat = { ...PRESETS.find((p) => p.id === "sleeper-points")!, oneGame: true };
+  const l = applyFormat(league, f, logs, viewer);
+  const win = moveWindow(l, null, null);
+  const games = (team: string) => win.dates.filter((d) => win.teams[team]?.[d]).length;
+  const m = l.matchups.find((x) => x.homeId === viewer || x.awayId === viewer)!;
+  const side = (rows: typeof m.home.players) =>
+    oneGameSide(l, rows.filter((p) => !p.injured).map((p) => ({ row: p, probs: Array(games(p.nbaTeam)).fill(0.92), banked: 0, starter: false })));
+  const [you, opp] = m.homeId === viewer ? [side(m.home.players), side(m.away.players)] : [side(m.away.players), side(m.home.players)];
+  const pool = l.freeAgents.filter((p) => !p.status || p.status === "ACTIVE").map((p) => ({ ...p, gamesLeft: games(p.nbaTeam) }));
+  const [a, b] = [you, opp].map((s) => ({ mu: s.current.map((c, i) => c + s.projMu[i]), var: s.projVar }));
+  const prep = preparePlan({ league: l, roster: you.players, pool, teamMoments: a, oppMoments: b, dates: win.dates, teams: win.teams, slots: win.slots, openSpots: 0 });
+  const base = evaluatePlan(prep, []);
+  const moves = oneGameStreamers({ ...l, freeAgents: pool }, you.players, a, b, { pick: "week" }).results;
+  const off = moves.map((r) => {
+    const e = evaluatePlan(prep, [{ id: "x", date: win.dates[0], add: r.add.name, drop: r.drop!.name }]);
+    return Math.max(Math.abs(e.expectedCats - base.expectedCats - r.deltaCats), Math.abs(matchupOutcome(l, e.moments, b).win - r.win));
+  });
+  check("lock-in planner vs streamers", Math.max(...off), 1e-6);
+  const t0 = Date.now();
+  const plan = optimizePlan(prep, [], { objective: "cats", maxMoves: 3, protect: new Set(), horizon: "week" });
+  const gain = evaluatePlan(prep, plan).expectedCats - base.expectedCats;
+  const top = Math.max(...moves.map((r) => r.deltaCats));
+  check("lock-in plan at least the best single move", Math.max(0, top - gain), 1e-6);
+  console.log(`  ${moves.length} pickups, best +${top.toFixed(1)}; ${plan.length}-move plan +${gain.toFixed(1)} in ${Date.now() - t0} ms: ${plan.map((p) => `${p.date.slice(5)} ${p.add} for ${p.drop}`).join(", ")}`);
+}
 if (bad) process.exit(1);

@@ -50,6 +50,7 @@ import { addMoments, expectedScore, subtractMoments } from "./probability";
 import { playerStatus } from "./playerPool";
 import { rosterDays } from "./streamers";
 import { seatDay, type SeatRule } from "./seatRule";
+import { PLAY_RATE, weekLineup, weekWorth, type WeekWorth } from "./oneGame";
 
 export type PlanObjective = "cats" | "games";
 
@@ -154,6 +155,8 @@ interface Seat {
   ir: boolean;
   /** Games the plan's starting projection already counts for him (shiftGames). */
   held: number;
+  /** One-game weeks: what his week is worth if he is on the roster for it. */
+  worth?: WeekWorth;
 }
 
 /** Everything about a context that does not depend on the plan, computed once. */
@@ -166,6 +169,8 @@ export interface PreparedPlan {
   base: Map<string, number>;
   baseCats: number;
   basePerDay: number[];
+  /** One-game weeks: the lineup's counted points without any move. */
+  baseWeek?: { mean: number; var: number };
 }
 
 const rankOf = (value: number | undefined, avg: number[], ptsIdx: number) =>
@@ -189,6 +194,7 @@ export function preparePlan(ctx: PlanContext): PreparedPlan {
     ir: ir.has(p.name),
     // IR players are taken out of teamMoments below, so they start from 0.
     held: ir.has(p.name) ? 0 : p.gamesLeft,
+    worth: p.week ? { mean: p.week.exp, var: p.week.sd ** 2, lockAt: p.week.lockAt } : undefined,
   }));
   // A player on IR scores nothing until activated, whatever games the projection gave
   // him (it only knows about IR as of the export).
@@ -222,7 +228,8 @@ export function preparePlan(ctx: PlanContext): PreparedPlan {
       held: 0, // not in the projection until picked up
     });
   }
-  const seated = seat(roster, ctx.dates, ctx.slots, ctx.rule);
+  const week = ctx.league.format?.oneGame ? seatWeek(roster, ctx) : null;
+  const seated = week ?? seat(roster, ctx.dates, ctx.slots, ctx.rule);
   const baseCats = expectedScore(ctx.league, teamMoments, ctx.oppMoments);
   return {
     ctx,
@@ -232,6 +239,7 @@ export function preparePlan(ctx: PlanContext): PreparedPlan {
     base: seated.started,
     baseCats,
     basePerDay: seated.perDay.map((x) => x.started),
+    baseWeek: week?.total,
   };
 }
 
@@ -252,6 +260,39 @@ function seat(seats: Seat[], dates: string[], slots: number, rule?: SeatRule) {
     return { date: d, playing: playing.length, started: lineup.length };
   });
   return { started, starts, perDay };
+}
+
+/**
+ * A one-game week (lib/oneGame.ts) is seated once, not day by day: the best legal lineup by
+ * what each player's week is worth. A pickup's week is his games from the day he arrives; a
+ * dropped player takes his score with him. "Starts" are then the games a lineup player has
+ * to pick his one score from.
+ */
+function seatWeek(seats: Seat[], ctx: PlanContext) {
+  const { league, dates } = ctx;
+  const f = league.stats.indexOf("FPTS");
+  const cv = league.format?.cv ?? 0.4;
+  const layout = (league.rosterSlots ?? []).filter((s) => s !== "Bench" && s !== "IR");
+  const days = new Map(seats.map((s) => [s.name, dates.filter((d) => active(s, d) && s.days.has(d))]));
+  const here = seats
+    .filter((s) => s.until == null && s.from !== INACTIVE)
+    .map((s) => ({
+      name: s.name,
+      worth: s.worth ?? weekWorth(s.avg[f] ?? 0, cv, Array<number>(days.get(s.name)!.length).fill(PLAY_RATE)),
+    }));
+  const lineup = weekLineup(here, layout, league.eligibility);
+  const inIt = new Set(lineup.map((p) => p.name));
+  const starts = new Map(seats.map((s) => [s.name, new Set(inIt.has(s.name) ? days.get(s.name) : [])]));
+  return {
+    started: new Map(seats.map((s) => [s.name, starts.get(s.name)!.size])),
+    starts,
+    perDay: dates.map((d) => ({
+      date: d,
+      playing: seats.filter((s) => days.get(s.name)!.includes(d)).length,
+      started: seats.filter((s) => starts.get(s.name)!.has(d)).length,
+    })),
+    total: { mean: lineup.reduce((a, p) => a + p.worth.mean, 0), var: lineup.reduce((a, p) => a + p.worth.var, 0) },
+  };
 }
 
 /** Apply a plan's moves, in date order, to fresh copies of the roster. */
@@ -317,13 +358,20 @@ function applyMoves(prep: PreparedPlan, moves: PlannedMove[]) {
 export function evaluatePlan(prep: PreparedPlan, moves: PlannedMove[]): PlanEvaluation {
   const { ctx } = prep;
   const { seats, invalid, applied } = applyMoves(prep, moves);
-  const { started, starts, perDay } = seat(seats, ctx.dates, ctx.slots, ctx.rule);
+  const week = prep.baseWeek ? seatWeek(seats, ctx) : null;
+  const { started, starts, perDay } = week ?? seat(seats, ctx.dates, ctx.slots, ctx.rule);
 
   // Only what CHANGED moves the projection: swap each player's whole moments from his
   // no-move started games to the planned ones (the projection-error term is not additive
   // over games — see playerMoments).
   let mine = prep.teamMoments;
-  for (const s of seats) {
+  if (week) {
+    const f = ctx.league.stats.indexOf("FPTS");
+    mine = { ...mine, mu: [...mine.mu], var: [...mine.var] };
+    mine.mu[f] += week.total.mean - prep.baseWeek!.mean;
+    mine.var[f] = Math.max(0, mine.var[f] + week.total.var - prep.baseWeek!.var);
+  }
+  for (const s of week ? [] : seats) {
     const from = prep.base.get(s.name) ?? 0;
     const to = started.get(s.name) ?? 0;
     if (from === to) continue;
@@ -477,9 +525,11 @@ export function optimizePlan(
     if (addsLeft > 0) {
       for (const fa of pool) {
         if (used.has(fa.name)) continue;
+        // One counted game a week: arriving for his first game is never worse than later.
+        const from = ctx.league.format?.oneGame ? [...fa.days].sort().slice(0, 1) : fa.days;
         // Evaluated BEFORE the optional call: `gains?.set(x, f())` skips f() entirely
         // when there is no map, which silently stopped every search after the first.
-        const top = Math.max(tryAll(fa.name, fa.days, "add"), tryBridges(fa));
+        const top = Math.max(tryAll(fa.name, from, "add"), tryBridges(fa));
         gains?.set(fa.name, top);
       }
     }
