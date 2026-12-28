@@ -127,12 +127,12 @@ function PlayerPoints({ data, focus, opp }: { data: WeekStoryData; focus: Side; 
       {sides.map(({ side, rows, cls }) => (
         <div key={side.name}>
           {rows.slice(0, 12).map((r) => (
-            <div className="pp-row" key={r.name} title={`${r.name}: ${r.pts.toFixed(1)} in ${r.gp} games`}>
+            <div className="pp-row" key={r.name} title={`${r.name}: ${r.pts.toFixed(1)} in ${r.gp} ${r.gp === 1 ? "game" : "games"}`}>
               <span className="pp-name">{r.name}</span>
               <span className="pp-track">
                 <span className={`pp-bar ${cls}`} style={{ width: `${Math.max(0, (r.pts / top) * 100).toFixed(1)}%` }} />
               </span>
-              <span className="pp-v mono">{r.pts.toFixed(0)}</span>
+              <span className="pp-v mono">{r.pts.toFixed(r.pts < 100 ? 1 : 0)}</span>
             </div>
           ))}
         </div>
