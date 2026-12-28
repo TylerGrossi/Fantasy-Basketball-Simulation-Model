@@ -79,7 +79,7 @@ export default async function Page() {
           teamNames={teamNames}
           label={periodLabel(league)}
         />}
-        <FreeAgentsCard pool={pool} />
+        <FreeAgentsCard pool={pool} weekly={weekly} />
       </div>
 
       <div className="lh-col lh-main">
@@ -430,8 +430,8 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
           })}
         </tbody>
       </table>
-      <Link href="/season" className="lh-more">
-        Season Summary
+      <Link href={roto ? "/league-stats" : "/season"} className="lh-more">
+        {roto ? "League Stats" : "Season Summary"}
       </Link>
     </section>
   );
@@ -446,7 +446,7 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
  * the best of the rest. Before a player has games this season that value is his 2025-26
  * line (statSource "last"), still the honest pre-season ranking.
  */
-function FreeAgentsCard({ pool }: { pool: PoolPlayer[] }) {
+function FreeAgentsCard({ pool, weekly }: { pool: PoolPlayer[]; weekly: boolean }) {
   const free = pool
     // Injured (OUT / IR / suspended) players are left out: not available in any useful
     // sense this week (owner, 2026-10-20).
@@ -500,8 +500,8 @@ function FreeAgentsCard({ pool }: { pool: PoolPlayer[] }) {
           })}
         </div>
       )}
-      <Link href="/scoreboard#streamers" className="lh-more">
-        Streamers
+      <Link href={weekly ? "/scoreboard#streamers" : "/player-value"} className="lh-more">
+        {weekly ? "Streamers" : "Player Value"}
       </Link>
     </section>
   );

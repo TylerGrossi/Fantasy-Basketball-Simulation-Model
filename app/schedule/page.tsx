@@ -33,6 +33,8 @@ export default async function Page() {
 
   // Week-by-week all-play, keyed by period so it can join onto the schedule rows.
   const history = weeklyAllPlay(league, me.id);
+  // One counted game a week: a games-played count says nothing.
+  const oneGame = !!league.format?.oneGame;
   const byPeriod = new Map(history.weeks.map((h) => [h.period, h]));
 
   // Games played each week: yours, the opponent's, the league average (actual for
@@ -254,9 +256,13 @@ export default async function Page() {
               <th>Result</th>
               <th className="num">Score</th>
               <th className="num">Win %</th>
-              <th className="num">GP</th>
-              <th className="num">Opp GP</th>
-              <th className="num">Lg avg</th>
+              {!oneGame && (
+                <>
+                  <th className="num">GP</th>
+                  <th className="num">Opp GP</th>
+                  <th className="num">Lg avg</th>
+                </>
+              )}
               <th className="num">All-play</th>
               <th className="num">Beat</th>
               <th>vs the field</th>
@@ -326,7 +332,7 @@ export default async function Page() {
                   </>
                 )}
                 {/* The live week's GP cells come from ScheduleLiveWeek (live, Current Matchup's count). */}
-                {!isLiveWeek(r) && <ScheduleGames g={games.get(r.period)} />}
+                {!isLiveWeek(r) && !oneGame && <ScheduleGames g={games.get(r.period)} />}
                 <ScheduleAllPlay week={byPeriod.get(r.period)} />
               </tr>
             ))}

@@ -102,9 +102,13 @@ export default function ScheduleLiveWeek({
       >
         {winPctText(outcome.win)}
       </td>
+      {!league.format?.oneGame && (
+        <>
       <td className="num sched-proj">{n(mineGp)}</td>
       <td className="num sched-proj">{n(oppGp)}</td>
       <td className="num sched-proj">{avgGp == null ? "—" : avgGp.toFixed(1)}</td>
+        </>
+      )}
     </>
   );
 }

@@ -58,7 +58,7 @@ export default async function Page({
   const me = await myTeam(league);
 
   if (league.format?.kind === "roto") {
-    return <p className="notice">A roto league has no weekly matchups. The standings are on Season.</p>;
+    return <p className="notice">A roto league has no weekly matchups. The standings are on Home.</p>;
   }
   // One counted game a week (Sleeper Lock-In): no daily lineup to plan or bench.
   const oneGame = !!league.format?.oneGame;
@@ -159,7 +159,8 @@ export default async function Page({
       </>
     );
   }
-  const liveOn = !demo && !fw;
+  // A Sleeper league has no ESPN feed: its pages re-render instead (LeagueRefresh).
+  const liveOn = !demo && !fw && league.format?.platform !== "sleeper";
 
   // Same box lines / acquisition data the recap uses, for THIS period — populated because
   // the exporter always includes the currently-active period even when the schedule table

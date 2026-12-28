@@ -1,5 +1,5 @@
-import { etDate } from "@/lib/dates";
-import { SITE_TO_FANTASY } from "@/lib/gameday";
+import { etDate } from "./dates";
+import { SITE_TO_FANTASY } from "./gameday";
 
 /**
  * lib/liveMatchup.ts — server only (it reads the ESPN cookies from the environment).

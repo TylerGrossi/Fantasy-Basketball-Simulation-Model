@@ -146,6 +146,7 @@ function buildTeams(
       powerRank: pr && pr.rank > 0 ? pr.rank : null,
       week0Place: w0.get(t.id) ?? null,
       playoffProb: o?.playoffProb ?? null,
+      ...(st?.rotoPoints != null ? { rotoPoints: st.rotoPoints } : {}),
       titleProb: o?.championshipProb ?? null,
       acquisitions: st?.acquisitions ?? null,
       trades: st?.trades ?? null,

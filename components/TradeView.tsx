@@ -200,7 +200,7 @@ export default function TradeView({
     <div className="trade-layout">
       <div className="trade-main">
       <p className="caption ctx">
-        Build a deal by adding players to each side. Each player carries his season value
+        Build a deal by adding players to each side. Each player carries his season value{" "}
         {points ? "in fantasy points" : `over all ${league.categories.length} categories`}; the deal is judged on the value that changes hands and on
         how your best ten&apos;s per-game {points ? "" : "category "}totals move.
       </p>

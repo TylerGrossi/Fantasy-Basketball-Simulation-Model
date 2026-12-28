@@ -15,5 +15,5 @@ export const dynamic = "force-dynamic";
 export default async function Page() {
   const league = await loadLeague();
   const me = await myTeam(league);
-  return <AgentView teamName={me.name} configured={Boolean(apiKey())} />;
+  return <AgentView teamName={me.name} configured={Boolean(apiKey())} points={league.format?.kind === "points"} />;
 }

@@ -14,7 +14,7 @@ const API = process.env.SLEEPER_API ?? "https://api.sleeper.app/v1";
 const DAY = 86_400;
 
 async function get<T>(path: string, revalidate: number): Promise<T | null> {
-  const res = await fetch(`${API}${path}`, { next: { revalidate }, signal: AbortSignal.timeout(12_000) });
+  const res = await fetch(`${API}${path}`, { next: { revalidate }, signal: AbortSignal.timeout(12_000) } as RequestInit);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Sleeper returned ${res.status}`);
   return (await res.json()) as T | null;

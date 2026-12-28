@@ -19,6 +19,8 @@ export interface TeamCardData {
   /** The opening-day value rank (power-week0.json). */
   week0Place: number | null;
   playoffProb: number | null;
+  /** Roto leagues only: the standings points, in place of a record. */
+  rotoPoints?: number;
   titleProb: number | null;
   acquisitions: number | null;
   trades: number | null;
@@ -132,6 +134,7 @@ export default function TeamCardView({
 
   if (!team) return <p className="caption">No teams in the export.</p>;
 
+  const roto = team.rotoPoints != null;
   const record = `${team.wins}-${team.losses}${team.ties ? `-${team.ties}` : ""}`;
   const pct = (v: number | null) => (v == null ? "" : `${v.toFixed(1)}%`);
   /*
@@ -143,7 +146,7 @@ export default function TeamCardView({
   const power =
     allPlayReady && team.powerRank ? team.powerRank : (team.week0Place ?? null);
   const facts: Array<{ label: string; value: string }> = [
-    { label: "Record", value: record },
+    roto ? { label: "Points", value: team.rotoPoints!.toFixed(1) } : { label: "Record", value: record },
     { label: "Standing", value: String(team.standing) },
     { label: allPlayReady ? "Power" : "Power (Wk 0)", value: power ? String(power) : "" },
     {
@@ -253,7 +256,9 @@ export default function TeamCardView({
                   </option>
                 ))}
               </select>{" "}
-              <span className="pd-rank-full">League Category Rankings</span>
+              <span className="pd-rank-full">
+                {categories.includes("FPTS") ? "League Rankings" : "League Category Rankings"}
+              </span>
               <span className="pd-rank-short">Rankings</span>
             </h2>
           </div>

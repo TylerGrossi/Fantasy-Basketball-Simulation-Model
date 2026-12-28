@@ -55,11 +55,19 @@ export default async function Page({
     <SectionIndex
       title={s.label}
       caption={captionFor(key, league)}
-      pages={s.pages}
+      pages={league.format?.kind === "points" ? s.pages.map((p) => ({ ...p, blurb: inPoints(p.blurb) })) : s.pages}
       stats={stats}
     />
   );
 }
+
+/** The index blurbs, for a league with no categories. */
+const inPoints = (b?: string) =>
+  b
+    ?.replace("Category totals", "Fantasy points")
+    .replace("Category leaders", "Team leaders")
+    .replace("category ranks", "stat ranks")
+    .replace("each category", "each stat");
 
 type League = Awaited<ReturnType<typeof loadLeague>>;
 type Stats = Record<string, IndexStat | undefined>;

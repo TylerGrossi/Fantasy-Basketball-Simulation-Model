@@ -251,6 +251,8 @@ export const valueNote = (f: LeagueFormat | undefined, categories: number): stri
 export function hiddenPages(f: LeagueFormat | undefined): string[] {
   const out: string[] = [];
   if (!f) return out;
+  // The draft pages grade picks on the site's own categories.
+  out.push("/draft", "/draft-recap");
   if (f.kind === "roto") {
     out.push(
       "/scoreboard", "/scoreboard#schedule", "/scoreboard#odds", "/scoreboard#streamers", "/scoreboard#bench",
@@ -260,7 +262,7 @@ export function hiddenPages(f: LeagueFormat | undefined): string[] {
   if (f.platform === "sleeper") {
     // Your ESPN career, drafts and nightly ESPN box score: not this league's.
     out.push("/history", "/history/players", "/history/head-to-head", "/history/managers", "/history/matchups");
-    out.push("/draft-recap", "/draft", "/gametime", "/recap", "/season-stats");
+    out.push("/gametime", "/recap", "/season-stats", "/scoreboard#bench");
   }
   return out;
 }

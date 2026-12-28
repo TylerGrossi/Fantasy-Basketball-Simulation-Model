@@ -66,10 +66,13 @@ function greeting(): string {
 export default function AgentView({
   teamName,
   configured = true,
+  points = false,
 }: {
   teamName: string;
   /** False when the server has no GEMINI_API_KEY — the page says so instead of failing. */
   configured?: boolean;
+  /** A points league: no category questions among the suggestions. */
+  points?: boolean;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -335,7 +338,7 @@ export default function AgentView({
         )}
         {composer}
         <div className="asst-chips">
-          {SUGGESTIONS.map(([label, prompt]) => (
+          {SUGGESTIONS.filter(([l]) => !points || !l.includes("categories")).map(([label, prompt]) => (
             <button
               key={label}
               type="button"

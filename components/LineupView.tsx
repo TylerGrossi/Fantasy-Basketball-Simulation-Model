@@ -308,7 +308,7 @@ export default function LineupView({
         </div>
 
         <p className="caption ctx">
-          Your best legal ten by the value basis chosen above: Season for the long view,
+          Your best legal {layout.length === 10 ? "ten" : layout.length} by the value basis chosen above: Season for the long view,
           30D or 15D to start whoever is in form. The board starts filled with it;
           move players to try a different lineup and compare the totals.
         </p>

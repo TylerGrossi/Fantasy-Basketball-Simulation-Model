@@ -69,6 +69,8 @@ export function CategorySheet({
   const lower = new Set(league.lowerIsBetter);
   // A points league's first column IS the score, so it needs no Score column at the end.
   const points = league.format?.kind === "points";
+  // A Sleeper league reports only the totals, which the board above already shows.
+  if (points && league.categories.length === 1) return null;
   return (
     <>
       <div className="table-scroll cs-horiz">

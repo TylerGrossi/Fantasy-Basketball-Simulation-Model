@@ -69,7 +69,8 @@ export function withScoring(league: LeagueData, format: LeagueFormat, cv: number
     const w = format.weights ?? {};
     out.format = { ...format, cv };
     out.categories = pointsColumns(w, league.stats);
-    out.lowerIsBetter = out.categories.filter((c) => (w[c] ?? 0) < 0);
+    // Attempts cost points but come with makes, so a low count of them is not a win.
+    out.lowerIsBetter = out.categories.filter((c) => (w[c] ?? 0) < 0 && !["FGA", "FTA", "3PA"].includes(c));
     out.stats = [...league.stats, FPTS];
     out.variance = [...league.variance, cv];
     out.projectionError = league.projectionError ? [...league.projectionError, 0.08] : undefined;
@@ -203,7 +204,9 @@ export function slotLines(league: LeagueData, teamName: string): TodayLine[] {
 /** This week's sides and the season odds, from the same engines the export runs. */
 export function withOdds(league: LeagueData, viewer: number): LeagueData {
   const inputs = league.seasonData.seasonInputs;
-  if (!inputs || league.seasonOver || league.format?.kind === "roto") return league;
+  // Roto has no weekly games to simulate: no odds, rather than the export's own.
+  if (league.format?.kind === "roto") return { ...league, seasonData: { ...league.seasonData, playoffOdds: undefined } };
+  if (!inputs || league.seasonOver) return league;
   const today = etDate();
   const names = new Map(league.teams.map((t) => [t.id, t.name]));
   const lines = (id: number) => slotLines(league, names.get(id) ?? "");

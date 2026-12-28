@@ -102,7 +102,7 @@ export function LockTable({ league, players }: { league: LeagueData; players: Pl
                 <td className="num">{w.exp.toFixed(1)}</td>
                 <td className="num">{!w.games ? "—" : w.games === 1 ? "last game" : w.lockAt.toFixed(1)}</td>
                 <td className={`bn-better ${w.starting ? "play" : "bench"}`}>
-                  {!w.starting ? "Sit" : keep ? "Lock" : "Start"}
+                  {!w.starting ? "Sit" : keep ? "Lock" : w.banked ? "Wait" : "Start"}
                 </td>
               </tr>
             );

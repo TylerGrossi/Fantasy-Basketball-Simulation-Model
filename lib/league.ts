@@ -705,7 +705,7 @@ export function categoryValue(
 /** `48.7%` not `0.4868`; thousands separators on counting stats. */
 export function formatValue(cat: string, v: number): string {
   if (cat.includes("%")) return `${(v * 100).toFixed(1)}%`;
-  if (cat === "FPTS") return v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  if (cat === "FPTS") return v.toLocaleString("en-US", { maximumFractionDigits: 1 });
   return Math.round(v).toLocaleString("en-US");
 }
 
