@@ -151,6 +151,8 @@ export default function TradeView({
   const longSum = (ps: PoolPlayer[]) => ps.reduce((a, p) => a + (longOf?.(p) ?? 0), 0);
   const longShift = longSum(getP) - longSum(giveP);
   const nowWay = Math.abs(ptsShift) >= 0.5 ? Math.sign(ptsShift) : 0;
+  /** The season's change as printed; 0 when it rounds to nothing. */
+  const shown = Number(ptsShift.toFixed(1));
   const laterWay = Math.abs(longShift) >= LEVEL ? Math.sign(longShift) : 0;
 
   /*
@@ -364,7 +366,7 @@ export default function TradeView({
             tone={longOf ? (nowWay + laterWay > 0 ? "go" : nowWay + laterWay < 0 ? "hold" : undefined) : edge >= 0.5 ? "go" : edge <= -0.5 ? "hold" : undefined}
             why={`${points ? "" : `${net >= 0 ? "+" : ""}${net.toFixed(1)} season value; `}${
               points
-                ? `your starting ${layout.length} ${ptsShift >= 0 ? "gain" : "lose"} ${Math.abs(ptsShift).toFixed(1)} fantasy points a game${longOf ? ` this season, and you ${longShift >= 0 ? "gain" : "lose"} ${Math.abs(longShift)} long term` : ""}`
+                ? `${longOf && !shown ? `your starting ${layout.length} stay level` : `your starting ${layout.length} ${ptsShift >= 0 ? "gain" : "lose"} ${Math.abs(ptsShift).toFixed(1)} fantasy points a game`}${longOf ? ` this season, and you ${longShift >= 0 ? "gain" : "lose"} ${Math.abs(longShift)} long term` : ""}`
                 : `better in ${catUp} categor${catUp === 1 ? "y" : "ies"}, worse in ${catDown}`
             }${
               rosterDelta > 0
@@ -427,9 +429,9 @@ export default function TradeView({
               {points ? (
                 <>
                   <span className="eyebrow">{longOf ? "This season" : "Points a game"}</span>
-                  <span className="tr-tile-v mono" style={{ color: ptsShift >= 0 ? "var(--good)" : "var(--bad)" }}>
-                    {ptsShift >= 0 ? "+" : ""}
-                    {ptsShift.toFixed(1)}
+                  <span className="tr-tile-v mono" style={{ color: longOf && !shown ? "var(--ink)" : ptsShift >= 0 ? "var(--good)" : "var(--bad)" }}>
+                    {longOf ? (shown > 0 ? "+" : "") : ptsShift >= 0 ? "+" : ""}
+                    {longOf ? shown.toFixed(1).replace("-0.0", "0.0") : ptsShift.toFixed(1)}
                   </span>
                   <span className="tr-count">{longOf ? `points a game, starting ${layout.length}` : `starting ${layout.length}`}</span>
                 </>
@@ -449,8 +451,8 @@ export default function TradeView({
             {longOf && (
               <div className="tr-tile">
                 <span className="eyebrow">Long term</span>
-                <span className="tr-tile-v mono" style={{ color: longShift >= 0 ? "var(--good)" : "var(--bad)" }}>
-                  {longShift >= 0 ? "+" : ""}
+                <span className="tr-tile-v mono" style={{ color: longShift > 0 ? "var(--good)" : longShift < 0 ? "var(--bad)" : "var(--ink)" }}>
+                  {longShift > 0 ? "+" : ""}
                   {longShift}
                 </span>
                 <span className="tr-count">next season on</span>

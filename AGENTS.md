@@ -287,7 +287,7 @@ format branch must be `if (league.format)`.
   counting 75% of the one before. Ages are ESPN's (`build_data.py`), else Sleeper's. `AGING` was measured on
   the pool's own history: +10% a year at 20, flat at 26-27, -6% at 32, -10% at 36. Picks are worth the last three
   rookie classes by slot; 2027 slots lean 70% on roster strength, 2028 35%, 2029 on the average.
-  Against RotoWire's October 2026 top 150 (a general ranking) the order agrees at 0.77 with this season counted.
+  Against RotoWire's October 2026 top 150 (a general ranking) the order agrees at 0.79 with this season counted.
 - FPTS's `weekUncertainty` in `lib/formatLeague.ts` is set from finished weeks against the logged
   pre-week forecasts. Measure again before changing it.
 - Sleeper's `game_mode` numbers are not documented. `oneGameWeeks()` in `lib/sleeper.ts` goes by the
