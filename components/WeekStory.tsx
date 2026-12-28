@@ -132,7 +132,7 @@ function PlayerPoints({ data, focus, opp }: { data: WeekStoryData; focus: Side; 
               <span className="pp-track">
                 <span className={`pp-bar ${cls}`} style={{ width: `${Math.max(0, (r.pts / top) * 100).toFixed(1)}%` }} />
               </span>
-              <span className="pp-v mono">{r.pts.toFixed(r.pts < 100 ? 1 : 0)}</span>
+              <span className="pp-v mono">{r.pts.toFixed(Math.abs(r.pts % 1) > 0.04 ? 1 : 0)}</span>
             </div>
           ))}
         </div>
