@@ -17,11 +17,11 @@ import { makeValuer } from "./percentiles";
 export const LT_DECAY = 0.5;
 const COUNTING = ["PTS", "REB", "AST", "STL", "BLK", "TO", "3PM", "3PA", "FGM", "FGA", "FTM", "FTA"] as const;
 
-export function longTermValues(league: Pick<LeagueData, "season" | "seasonData">): Map<string, number> {
+export function longTermValues(league: Pick<LeagueData, "season" | "seasonData" | "format">): Map<string, number> {
   const pool: PoolPlayer[] = league.seasonData?.playerPool ?? [];
   const out = new Map<string, number>();
   if (!pool.length) return out;
-  const value = makeValuer(pool);
+  const value = makeValuer(pool, league.format);
   for (const p of pool) {
     const rows = (p.history ?? []).filter((h) => (h.gp ?? 0) > 0);
     if (!rows.length) {

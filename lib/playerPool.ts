@@ -335,6 +335,8 @@ export function teamAgg(players: PoolPlayer[]): Agg {
   for (const k of AGG_KEYS) {
     out[k] = players.reduce((a, p) => a + Number(p[k as keyof PoolPlayer] ?? 0), 0);
   }
+  // On the pool in a points league only (lib/formatLeague.ts).
+  out.FPTS = players.reduce((a, p) => a + Number((p as unknown as Record<string, number>).FPTS ?? 0), 0);
   return out;
 }
 

@@ -1,3 +1,4 @@
+import { startingLayout } from "@/lib/gaugeSides";
 import LineupView, { type LineupPlayer } from "@/components/LineupView";
 import { loadLeague, myTeam, resolveMatchup } from "@/lib/loadLeague";
 import { scheduledGames } from "@/lib/league";
@@ -71,14 +72,15 @@ export default async function Page() {
       <h1>Lineup</h1>
       <p className="caption">
         {me.name} &mdash; drag a player into a slot (or tap a player, then a slot) to see
-        what it does to your projected category totals.
+        what it does to your projected {league.format?.kind === "points" ? "" : "category "}totals.
       </p>
       <LineupView
         players={players}
         stats={league.stats}
         categories={league.categories}
         lowerIsBetter={league.lowerIsBetter}
-        slots={STARTER_SLOTS}
+        slots={league.format ? startingLayout(league).length : STARTER_SLOTS}
+        layout={league.format ? startingLayout(league) : undefined}
       />
     </>
   );

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { AcquisitionLine, CategorySheet, PlayerBoxTable, tally } from "./BoxScoreSheet";
+import { AcquisitionLine, CategorySheet, PlayerBoxTable, boardScore, tally } from "./BoxScoreSheet";
 import Board from "./Board";
 import WeekStory, { DayGrid } from "./WeekStory";
 import BoxDayToggle from "./BoxDayToggle";
@@ -88,7 +88,7 @@ export function buildWeekRecap({
   const youAcq = isHome ? mine.homeAcq : mine.awayAcq;
   const oppAcq = isHome ? mine.awayAcq : mine.homeAcq;
 
-  const score = tally(league, you, opp);
+  const score = boardScore(league, you, opp);
 
   const linesFor = (id: number) => box?.periods[String(period)]?.[String(id)] ?? [];
   const gp = (id: number) => linesFor(id).reduce((a, l) => a + (l.gp || 0), 0);
@@ -111,8 +111,8 @@ export function buildWeekRecap({
     <Board
       youName={name(teamId)}
       oppName={name(oppId)}
-      youScore={score.win}
-      oppScore={score.loss}
+      youScore={score.you}
+      oppScore={score.opp}
       tie={score.tie}
       status="Final"
       youMeta={record(teamId)}
@@ -134,6 +134,7 @@ export function buildWeekRecap({
       <div className="rc-strip">
         {result.games.map((g) => {
           const home = tally(league, g.home, g.away);
+          const pts = league.format?.kind === "points" ? boardScore(league, g.home, g.away) : null;
           const shown = g.homeId === teamId || g.awayId === teamId;
           const yours = g.homeId === myTeamId || g.awayId === myTeamId;
           return (
@@ -146,12 +147,12 @@ export function buildWeekRecap({
             >
               <RcSide
                 name={name(g.homeId)}
-                score={`${home.win}-${home.loss}-${home.tie}`}
+                score={pts ? pts.you.toFixed(1) : `${home.win}-${home.loss}-${home.tie}`}
                 won={home.win > home.loss}
               />
               <RcSide
                 name={name(g.awayId)}
-                score={`${home.loss}-${home.win}-${home.tie}`}
+                score={pts ? pts.opp.toFixed(1) : `${home.loss}-${home.win}-${home.tie}`}
                 won={home.loss > home.win}
               />
             </Link>
@@ -190,6 +191,7 @@ export function buildWeekRecap({
         data={story}
         focus={{ name: name(teamId), abbrev: abbrev(teamId) }}
         opp={{ name: name(oppId), abbrev: abbrev(oppId) }}
+        points={league.format?.kind === "points"}
       />
     </>
   );

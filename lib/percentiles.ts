@@ -20,6 +20,7 @@ export type StatKey =
   | "OFF"
   | "DEF"
   | "OTHER"
+  | "FPTS"
   | "PTS"
   | "3PM"
   | "FG%"
@@ -104,6 +105,12 @@ export const STAT_GROUPS: Array<{ title: string; stats: StatSpec[] }> = [
     stats: [{ key: "TW", label: "Team Wins" }],
   },
 ];
+
+/** The bars for a format: a points league adds fantasy points a game under Value. */
+export const statGroups = (format?: LeagueFormat): typeof STAT_GROUPS =>
+  format?.kind !== "points"
+    ? STAT_GROUPS
+    : STAT_GROUPS.map((g, i) => (i ? g : { ...g, stats: [{ key: "FPTS", label: "Fantasy Points" }, ...g.stats] }));
 
 /**
  * Games a player needs in the window before they join the REFERENCE population.
@@ -339,7 +346,7 @@ export function percentileRows(
   const unqualified = !(inBlend && basis === "Regular") && gamesFor(player, basis) < min;
 
   const rows: PercentileRow[] = [];
-  for (const group of STAT_GROUPS) {
+  for (const group of statGroups(format)) {
     for (const spec of group.stats) {
       const value = valueOf(player, spec.key);
       const others = population

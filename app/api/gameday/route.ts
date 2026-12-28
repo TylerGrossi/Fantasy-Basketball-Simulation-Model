@@ -56,13 +56,14 @@ async function gameDetail(
   game: NbaGame,
   /** Lines carry their value, which depends on the scoring format as well as the game. */
   key: string,
-  value: (line: Record<string, number>) => Record<string, number>
+  value: (line: Record<string, number>) => Record<string, number>,
+  pace: boolean
 ): Promise<Parsed | null> {
   const hit = finals.get(key);
   if (hit) return hit;
   const summary = await getJson(`${NBA}/summary?event=${game.id}`);
   if (!summary) return null;
-  const parsed = { lines: parseBox(summary, game, value), plays: parsePlays(summary, game.id) };
+  const parsed = { lines: parseBox(summary, game, value, pace), plays: parsePlays(summary, game.id) };
   if (game.state === "post") finals.set(key, parsed);
   return parsed;
 }
@@ -91,7 +92,7 @@ export async function GET(request: Request) {
   const value = makeGameValuer(league.seasonData.playerPool ?? [], spread?.spread ?? {}, league.format);
 
   const details = await Promise.all(
-    games.map((g) => (g.state === "pre" ? Promise.resolve(null) : gameDetail(g, `${url.searchParams.get("fmt") ?? ""}|${g.id}`, value)))
+    games.map((g) => (g.state === "pre" ? Promise.resolve(null) : gameDetail(g, `${url.searchParams.get("fmt") ?? ""}|${g.id}`, value, league.format?.kind !== "points")))
   );
 
   // Every player who has played tonight, best night first.

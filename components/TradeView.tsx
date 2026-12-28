@@ -106,6 +106,8 @@ export default function TradeView({
   const before = teamAgg(lineup(mine));
   const after = teamAgg(lineup(myRosterAfter));
 
+  const points = league.format?.kind === "points";
+  const ptsShift = (after.FPTS ?? 0) - (before.FPTS ?? 0);
   const valOut = giveP.reduce((a, p) => a + p.value, 0);
   const valIn = getP.reduce((a, p) => a + p.value, 0);
   const net = valIn - valOut;
@@ -199,8 +201,8 @@ export default function TradeView({
       <div className="trade-main">
       <p className="caption ctx">
         Build a deal by adding players to each side. Each player carries his season value
-        over all 15 categories; the deal is judged on the value that changes hands and on
-        how your best ten&apos;s per-game category totals move.
+        {points ? "in fantasy points" : `over all ${league.categories.length} categories`}; the deal is judged on the value that changes hands and on
+        how your best ten&apos;s per-game {points ? "" : "category "}totals move.
       </p>
       <div className="trade-board">
         <Side
@@ -310,9 +312,11 @@ export default function TradeView({
               way is a toss-up, decided by which categories you need. */}
           <RecLine
             tone={net >= 0.5 ? "go" : net <= -0.5 ? "hold" : undefined}
-            why={`${net >= 0 ? "+" : ""}${net.toFixed(1)} season value; better in ${catUp} categor${
-              catUp === 1 ? "y" : "ies"
-            }, worse in ${catDown}${
+            why={`${net >= 0 ? "+" : ""}${net.toFixed(1)} season value; ${
+              points
+                ? `${ptsShift >= 0 ? "+" : ""}${ptsShift.toFixed(1)} fantasy points a game for your best ${COUNTED}`
+                : `better in ${catUp} categor${catUp === 1 ? "y" : "ies"}, worse in ${catDown}`
+            }${
               rosterDelta > 0
                 ? `; you need ${rosterDelta} open roster spot${rosterDelta > 1 ? "s" : ""}`
                 : rosterDelta < 0
@@ -366,13 +370,26 @@ export default function TradeView({
             {/* The table below says which categories move; this says how many, so a deal
                 can be read as "wins 6, loses 3" without counting rows by eye. */}
             <div className="tr-tile">
-              <span className="eyebrow">Categories</span>
-              <span className="tr-tile-v mono">
-                <span style={{ color: "var(--good)" }}>{catUp}</span>
-                <span className="tr-sep">/</span>
-                <span style={{ color: "var(--bad)" }}>{catDown}</span>
-              </span>
-              <span className="tr-count">better / worse</span>
+              {points ? (
+                <>
+                  <span className="eyebrow">Points a game</span>
+                  <span className="tr-tile-v mono" style={{ color: ptsShift >= 0 ? "var(--good)" : "var(--bad)" }}>
+                    {ptsShift >= 0 ? "+" : ""}
+                    {ptsShift.toFixed(1)}
+                  </span>
+                  <span className="tr-count">best {COUNTED}</span>
+                </>
+              ) : (
+                <>
+                  <span className="eyebrow">Categories</span>
+                  <span className="tr-tile-v mono">
+                    <span style={{ color: "var(--good)" }}>{catUp}</span>
+                    <span className="tr-sep">/</span>
+                    <span style={{ color: "var(--bad)" }}>{catDown}</span>
+                  </span>
+                  <span className="tr-count">better / worse</span>
+                </>
+              )}
             </div>
 
             <div className="tr-tile">
@@ -392,13 +409,14 @@ export default function TradeView({
               <table className="sheet">
                 <thead>
                   <tr>
-                    <th>Category</th>
+                    <th>{points ? "Stat" : "Category"}</th>
                     <th className="num">Now</th>
                     <th className="num">After</th>
                     <th className="num">Change</th>
                   </tr>
                 </thead>
                 <tbody>
+                  {points && <ShiftRow label="Fantasy points" now={before.FPTS ?? 0} next={after.FPTS ?? 0} />}
                   {SHIFT_CATS.map((c) => (
                     <ShiftRow
                       key={c}

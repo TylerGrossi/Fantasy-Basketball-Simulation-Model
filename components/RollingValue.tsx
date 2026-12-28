@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormat } from "@/lib/formatContext";
 import { useMemo, useState } from "react";
 import type { PoolPlayer } from "@/lib/league";
 import {
@@ -209,7 +210,8 @@ export default function RollingValue({
 }) {
   const { log, state } = useGameLog(playerId, season);
   const games = useMemo(() => (log ? parseGames(log) : null), [log]);
-  const valuer = useMemo(() => makeValuer(pool), [pool]);
+  const format = useFormat();
+  const valuer = useMemo(() => makeValuer(pool, format), [pool, format]);
 
   /**
    * One point per game from `MIN_SAMPLE` on, each a trailing `ROLL`-game moving average.

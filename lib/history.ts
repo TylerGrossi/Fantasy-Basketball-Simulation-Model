@@ -16,6 +16,8 @@ import {
   categoryRecord,
   periodLabel,
   scoreboardRows,
+  scoreText,
+  weekRecord,
   type LeagueData,
   type PeriodResult,
 } from "./league";
@@ -28,6 +30,8 @@ export interface WeekRow {
   opponentName: string;
   /** The matchup as played: categories won, lost, tied against the actual opponent. */
   actual: { win: number; loss: number; tie: number } | null;
+  /** The same score as text ("8-6-1"), or both totals in a points league. */
+  score: string;
   /** Whether that scoreline counts as a win — the league's own rule, most categories. */
   result: "W" | "L" | "T" | null;
   /** Against ALL other teams that week, not just the one drawn. */
@@ -98,7 +102,7 @@ export function weeklyAllPlay(league: LeagueData, teamId: number): SeasonHistory
     // Matchups won against the field, a drawn one counting a half.
     let beaten = 0;
     for (const o of others) {
-      const rec = categoryRecord(scoreboardRows(league, mine.vec, o.vec));
+      const rec = weekRecord(league, scoreboardRows(league, mine.vec, o.vec));
       all.win += rec.win;
       all.loss += rec.loss;
       all.tie += rec.tie;
@@ -132,6 +136,7 @@ export function weeklyAllPlay(league: LeagueData, teamId: number): SeasonHistory
       opponentId: mine.oppId,
       opponentName: mine.oppId == null ? "—" : (names.get(mine.oppId) ?? "Unknown"),
       actual,
+      score: oppVec ? scoreText(league, mine.vec, oppVec) : "",
       result,
       allPlay: all,
       allPlayPct: pct,

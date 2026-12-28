@@ -1,5 +1,6 @@
 "use client";
 
+import { words } from "@/lib/format";
 import { useEffect, useMemo, useState } from "react";
 import type { AcquisitionSummary, LeagueData, Matchup } from "@/lib/league";
 import { categoryValue, formatValue, sideMoments, winPctText } from "@/lib/league";
@@ -345,6 +346,7 @@ export default function WeekPlanner({
     else next.add(name);
     updateSettings({ untouchables: [...next] });
   };
+  const t = words(league);
   const signed = (v: number, dp = 0) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(dp)}`;
   const invalidMoves = state.moves.filter((m) => evaluation.invalid.has(m.id));
 
@@ -438,9 +440,9 @@ export default function WeekPlanner({
           sub={`${signed(evaluation.started - evaluation.baseStarted)} vs no moves`}
         />
         <Tile
-          label="Expected cats"
-          value={evaluation.expectedCats.toFixed(2)}
-          sub={`${signed(evaluation.expectedCats - evaluation.baseCats, 2)} vs no moves`}
+          label={t.expected}
+          value={evaluation.expectedCats.toFixed(t.dp)}
+          sub={`${signed(evaluation.expectedCats - evaluation.baseCats, t.dp)} vs no moves`}
         />
         <Tile
           label="Win chance"
@@ -585,7 +587,7 @@ export default function WeekPlanner({
                       </div>
                       <div className="pl-move-gain">
                         {mg
-                          ? `${signed(mg.games)} games · ${signed(mg.cats, 2)} cats`
+                          ? `${signed(mg.games)} games · ${signed(mg.cats, t.dp)} ${t.unit}`
                           : "a later move depends on this one"}
                       </div>
                       {mg && (
@@ -700,7 +702,7 @@ export default function WeekPlanner({
                     {s.name} · {s.nbaTeam} · {games}g ·{" "}
                     {state.objective === "games"
                       ? `${signed(Math.round(gain))} starts`
-                      : `${signed(gain, 2)} cats`}
+                      : `${signed(gain, t.dp)} ${t.unit}`}
                   </option>
                 ))}
               </select>
@@ -950,8 +952,10 @@ function MoveImpact({
     const v = categoryValue(league.stats, avg, c);
     return c.includes("%") ? `${(v * 100).toFixed(0)}%` : v.toFixed(1);
   };
+  const points = words(league).points;
   const rows = league.categories
     .map((c, i) => ({ c, before: pBefore[i], after: pAfter[i], d: pAfter[i] - pBefore[i] }))
+    .filter((r) => !points || r.c === "FPTS") // only the total decides a points week
     .sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
   const moved = rows.filter((r) => Math.abs(r.d) >= 0.01);
   const still = rows.filter((r) => Math.abs(r.d) < 0.01).map((r) => r.c);
@@ -970,7 +974,7 @@ function MoveImpact({
         <table className="pl-impact-table">
           <thead>
             <tr>
-              <th>Cat</th>
+              <th>{points ? "Stat" : "Cat"}</th>
               <th className="num">
                 {last(add.name)}
                 {drop ? ` / ${last(drop.name)}` : ""}
@@ -994,7 +998,7 @@ function MoveImpact({
           </tbody>
         </table>
       ) : (
-        <p className="pl-impact-line">No category changes by a point or more.</p>
+        <p className="pl-impact-line">{points ? "Changes your win chance by less than 1%." : "No category changes by a point or more."}</p>
       )}
       {still.length > 0 && moved.length > 0 && <p className="pl-impact-still">No change: {still.join(", ")}</p>}
     </details>

@@ -64,6 +64,8 @@ export default function WeekSchedule({
   const ptsIdx = league.stats.indexOf("PTS");
 
   const side = sides[which] ?? sides[0];
+  // One counted game a week: nobody sits, so the days have no limit.
+  const oneGame = !!league.format?.oneGame;
   const grid = useMemo(() => {
     if (!sched || !side) return null;
     // By value, best first — the order starts are handed out in on a crowded day.
@@ -105,13 +107,14 @@ export default function WeekSchedule({
             cap,
             eligibility
           );
+      if (oneGame) return { d, count: playing.size, playing, starts: playing, crowded: false };
       return { d, count: playing.size, playing, starts, crowded: starts.size < playing.size };
     });
     // Rows read in today's ESPN lineup order, PG first and IR last; who STARTS on a
     // crowded day is still the value rule above. Without live slots: by value, as before.
     const shown = byLineup(side.players, side.lineup ?? new Map(), (a, b) => rank(b) - rank(a));
     return { players, shown, perDay, gameOf, healthy, canPlay, future };
-  }, [sched, side, days, slots, ptsIdx, layout, eligibility, today]);
+  }, [sched, side, days, slots, ptsIdx, layout, eligibility, today, oneGame]);
   // GL counts the days still to play, which needs today's date: unknown on the server and
   // the first client render, so the column waits for it rather than counting the whole
   // week and then dropping (2026-12-06 review). A future week is all still to play.
@@ -148,7 +151,7 @@ export default function WeekSchedule({
         </div>
       )}
 
-      {!preview && (
+      {!preview && !oneGame && (
       <p className="ws-sum">
         {overDays.length === 0 ? (
           <>Every day fits: everyone with a game can start.</>
@@ -256,7 +259,7 @@ export default function WeekSchedule({
                     d === today ? " ws-today" : ""
                   }`}
                 >
-                  {count}/{slots}
+                  {count}{!oneGame && <>/{slots}</>}
                 </td>
               ))}
               <td className="num ws-count">

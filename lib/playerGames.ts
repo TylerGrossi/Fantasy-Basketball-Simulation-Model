@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormat } from "./formatContext";
 import { useMemo } from "react";
 import type { PoolPlayer } from "./league";
 import { useGameLog } from "./gamelog";
@@ -31,7 +32,8 @@ export function usePlayerGames(
   season?: number
 ): { games: PlayerGame[]; loading: boolean } {
   const { log, state } = useGameLog(playerId, season);
-  const value = useMemo(() => makeValuer(pool), [pool]);
+  const format = useFormat();
+  const value = useMemo(() => makeValuer(pool, format), [pool, format]);
   const games = useMemo(() => (log ? parseGameLog(log, value) : []), [log, value]);
   return { games, loading: state === "loading" };
 }

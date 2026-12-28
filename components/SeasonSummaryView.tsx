@@ -35,11 +35,14 @@ export default function SeasonSummaryView({
   rows,
   myTeamId,
   seasonOver,
+  recordLabel = "Category Record",
 }: {
   /** Standings, already sorted by finish. */
   rows: SummaryRow[];
   myTeamId: number;
   seasonOver: boolean;
+  /** What a win is: "Category Record", or plain "Record" where the week is one result. */
+  recordLabel?: string;
 }) {
   // Opens on your own team, which is the common case; the picker is for everyone else.
   const [teamId, setTeamId] = useState(myTeamId);
@@ -102,7 +105,7 @@ export default function SeasonSummaryView({
           <strong className="ss-place">{ordinal(mine.rank)}</strong>.
         </p>
         <div className="metrics ss-metrics">
-          <Metric label="Category Record" value={mine.record} />
+          <Metric label={recordLabel} value={mine.record} />
           <Metric label="Win %" value={pct(mine.winPct)} />
           <Metric label="All-Play Win %" value={pct(mine.allPlayPct)} />
           <Metric label="Luck" value={signed(mine.luck)} />

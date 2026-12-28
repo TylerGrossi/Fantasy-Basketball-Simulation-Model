@@ -296,6 +296,7 @@ export function buildSleeperLeague(
   const re = revalue(league, [...rows.values()]);
   league = re.league;
   const valued = new Map(re.pool.map((p) => [p.name, p]));
+  const slotsOf = new Map(re.pool.map((p) => [p.name, p.eligibleSlots ?? []]));
   league.eligibility = Object.fromEntries(re.pool.filter((p) => p.owner !== "FA").map((p) => [p.name, p.eligibleSlots ?? []]));
 
   /** A player's projected per-game line with fantasy points on the end. */
@@ -394,6 +395,8 @@ export function buildSleeperLeague(
     }))
     .sort((a, b) => b.avg[f] - a.avg[f])
     .slice(0, 120);
+  // The pickups too: Streamers seats each one in the week's lineup.
+  for (const p of freeAgents) league.eligibility[p.name] = slotsOf.get(p.name) ?? [];
 
   // ---- Results ----------------------------------------------------------------------
   const last = Number(st.last_scored_leg) || week - 1;

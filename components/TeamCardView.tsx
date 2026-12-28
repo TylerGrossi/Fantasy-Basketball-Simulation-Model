@@ -45,7 +45,7 @@ const BASIS_LABEL: Record<Basis, string> = {
 const VALUE_KEYS = ["VALUE", "OFF", "DEF", "OTHER"];
 
 const GROUPS: Array<{ title: string; cats: string[] }> = [
-  { title: "Scoring", cats: ["PTS", "3PM", "DD", "TW"] },
+  { title: "Scoring", cats: ["FPTS", "PTS", "3PM", "DD", "TW"] },
   { title: "Shooting", cats: ["FGM", "FGA", "FG%", "FT%", "3PA", "3P%"] },
   { title: "Defense & Playmaking", cats: ["REB", "AST", "STL", "BLK", "TO"] },
 ];
@@ -55,6 +55,9 @@ const LABEL: Record<string, string> = {
   OFF: "Offensive Value",
   DEF: "Defensive Value",
   OTHER: "Other Value",
+  FPTS: "Fantasy Points",
+  FTM: "Free Throws Made",
+  FTA: "Free Throw Attempts",
   PTS: "Points",
   "3PM": "3-Pointers Made",
   "3PA": "3-Point Attempts",

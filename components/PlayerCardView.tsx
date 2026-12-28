@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { LeagueData, PoolPlayer } from "@/lib/league";
 import type { ArchivedPool } from "@/lib/loadLeague";
+import { FormatProvider, useFormat } from "@/lib/formatContext";
 import GameLog from "./GameLog";
 import InjuryLog from "./InjuryLog";
 import PlayerSearch from "./PlayerSearch";
@@ -24,7 +25,7 @@ import {
 } from "@/lib/playerPool";
 import {
   MIN_GP,
-  STAT_GROUPS,
+  statGroups,
   formatStat,
   gamesFor,
   percentileRows,
@@ -162,14 +163,16 @@ export default function PlayerCardView({
       </div>
 
       {p && (
-        <PlayerDetail
-          p={p}
-          pool={pool}
-          bio={bio}
-          season={league.season}
-          archives={archives}
-          onPick={setName}
-        />
+        <FormatProvider format={league.format}>
+          <PlayerDetail
+            p={p}
+            pool={pool}
+            bio={bio}
+            season={league.season}
+            archives={archives}
+            onPick={setName}
+          />
+        </FormatProvider>
       )}
     </>
   );
@@ -242,6 +245,7 @@ function PlayerDetail({
   /** Switch the whole card to another player — the scatter's dots are clickable. */
   onPick: (name: string) => void;
 }) {
+  const format = useFormat();
   const [code, sev] = playerStatus(p.status);
   const shot = headshotUrl(p.playerId);
   const fantasyTeam = p.owner === "FA" ? "Free Agent" : p.owner;
@@ -349,8 +353,8 @@ function PlayerDetail({
   // purposes, so the season bars count as qualified (see percentileRows `inBlend`).
   const inBlend = p.statSource === "blend" && rp.statSource === "current";
   const rows = useMemo(
-    () => percentileRows(src.pool, rp, active, inBlend),
-    [src.pool, rp, active, inBlend]
+    () => percentileRows(src.pool, rp, active, inBlend, format),
+    [src.pool, rp, active, inBlend, format]
   );
   const byKey = new Map(rows.map((r) => [r.spec.key, r]));
 
@@ -423,7 +427,7 @@ function PlayerDetail({
               player who has not played yet is shown on last season's archive, and the
               current pool's copy of that line is valued against a different pool — so the
               table's VAL and the Total Value bar printed two numbers for one season. */}
-          <WindowTable p={rp} />
+          <WindowTable p={rp} points={format?.kind === "points"} />
           <RollingValue
             key={`rv-${src.season}`}
             playerId={p.playerId}
@@ -507,7 +511,7 @@ function PlayerDetail({
             <span>Average</span>
             <span>Great</span>
           </div>
-          {STAT_GROUPS.map((group) => (
+          {statGroups(format).map((group) => (
             <section className="pct-group" key={group.title}>
               <h3 className="pct-group-h">{group.title}</h3>
               {group.stats.map((spec) => {
@@ -719,7 +723,7 @@ const toneOf = (v: number) =>
  *
  * A window with no games prints dashes rather than zeros — no games is not a bad line.
  */
-function WindowTable({ p }: { p: PoolPlayer }) {
+function WindowTable({ p, points }: { p: PoolPlayer; points?: boolean }) {
   /*
    * A row prints whenever it has games. Nothing else.
    *
@@ -744,7 +748,7 @@ function WindowTable({ p }: { p: PoolPlayer }) {
     const gp = gamesFor(p, r.basis);
     return { ...r, gp, has: gp > 0 };
   });
-  const cats: StatKey[] = ["PTS", "REB", "AST", "STL", "BLK", "TO"];
+  const cats: StatKey[] = [...(points ? (["FPTS"] as const) : []), "PTS", "REB", "AST", "STL", "BLK", "TO"];
 
   return (
     <div className="pd-wt-wrap">

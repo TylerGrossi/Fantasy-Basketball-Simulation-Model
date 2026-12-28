@@ -1,5 +1,6 @@
 "use client";
 
+import { words } from "@/lib/format";
 import { useEffect, useMemo, useState } from "react";
 import type { AcquisitionSummary, LeagueData, Matchup } from "@/lib/league";
 import { sideMoments } from "@/lib/league";
@@ -107,6 +108,23 @@ const STREAMER_COLS: SortCol[] = [
   ...SHOWN.map((s) => ({ key: s, label: s, num: true, title: `The pickup's ${s} per game.` })),
 ];
 
+/** The columns in the league's own unit: points for categories, and no game count where one game counts. */
+function streamerCols(points: boolean, oneGame: boolean, stats: string[]): SortCol[] {
+  if (!points) return STREAMER_COLS;
+  const say: Record<string, Partial<SortCol>> = {
+    rank: { title: "Best move first by this week's added points." },
+    deltaCats: { label: "ΔPts", title: "Δ points, this week only: how many more fantasy points you are projected for if you make the move." },
+    season: {
+      title:
+        "Season Δ points, the rest of the regular season: the fantasy points gained or lost, in total over every week after this one, with the pickup on your roster instead of the drop.",
+    },
+  };
+  return [
+    ...STREAMER_COLS.filter((c) => !SHOWN.includes(c.key) && !(oneGame && c.key === "netGames")).map((c) => ({ ...c, ...say[c.key] })),
+    ...stats.map((s) => ({ key: s, label: s, num: true, title: `The pickup's ${s === "FPTS" ? "fantasy points" : s} per game.` })),
+  ];
+}
+
 export default function StreamersView({
   league,
   matchup,
@@ -119,6 +137,9 @@ export default function StreamersView({
   // Live totals + each side's projection minus the games those totals already count, with
   // the win probability's lineups (your Bench recommendation, his ESPN lineup) - and the
   // same rule re-seats your week for each move below, so "no move" IS the gauge.
+  const t = words(league);
+  const oneGame = !!league.format?.oneGame;
+  const shownStats = t.points ? ["FPTS", ...SHOWN] : SHOWN;
   const { live, you, opp, rule } = useProjectedSides(league, matchup, isHome, teamId, liveEnabled);
   // Persisted in localStorage so protected players and the open-spot flag survive a
   // reload — in the Streamlit version these lived in server session state and were lost
@@ -341,7 +362,7 @@ export default function StreamersView({
             </label>
 
             <span className="caption" style={{ margin: 0 }}>
-              Baseline: {baseline.expectedCats.toFixed(1)} expected cats ·{" "}
+              Baseline: {baseline.expectedCats.toFixed(1)} {t.points ? "projected points" : "expected cats"} ·{" "}
               {(baseline.win * 100).toFixed(0)}% win
               {season?.baseline &&
                 ` · ${season.baseline.playoff.toFixed(1)}% playoffs · ${season.baseline.champ.toFixed(1)}% title`}
@@ -365,6 +386,8 @@ export default function StreamersView({
           <StreamerCall
             results={results}
             addsLeft={addsLeft}
+            unit={t.unit}
+            dp={t.dp}
           />
 
           {/* About ten rows tall, scrolling inside itself (owner, 2026-10-20): the full
@@ -382,7 +405,7 @@ export default function StreamersView({
             className="st-table"
             defaultKey="rank"
             defaultDesc={false}
-            cols={STREAMER_COLS}
+            cols={streamerCols(t.points, oneGame, shownStats)}
             rows={shown.map((r, i): SortRow => {
               // Net games your lineup gains — the count the Δ Cats maths used: the
               // pickup's started games, less the drop's and any starter he benches.
@@ -432,13 +455,13 @@ export default function StreamersView({
                   })(),
                   deltaCats: {
                     sort: r.deltaCats,
-                    text: signed(r.deltaCats, 2),
+                    text: signed(r.deltaCats, t.dp),
                     color: r.deltaCats > 0 ? "var(--good)" : "var(--ink-3)",
                   },
                   // Shown as a GAIN, same sign as Δ Cats, so Net is simply the sum of the two.
                   season: {
                     sort: -r.seasonCost,
-                    text: r.drop ? signed(-r.seasonCost, 2) : "—",
+                    text: r.drop ? signed(-r.seasonCost, t.dp) : "—",
                     color: r.seasonCost < 0 ? "var(--good)" : r.seasonCost > 0 ? "var(--bad)" : "var(--ink-3)",
                   },
                   deltaWin: {
@@ -460,7 +483,7 @@ export default function StreamersView({
                         }
                       : { sort: -Infinity, text: "—" },
                   ...Object.fromEntries(
-                    SHOWN.map((s) => {
+                    shownStats.map((s) => {
                       const v = r.add.avg[league.stats.indexOf(s)];
                       return [s, { sort: v, text: v.toFixed(1) }];
                     })
@@ -503,9 +526,14 @@ export default function StreamersView({
 function StreamerCall({
   results,
   addsLeft,
+  unit,
+  dp,
 }: {
   results: ReturnType<typeof analyzeStreamers>["results"];
   addsLeft: number | null;
+  /** "cats" or "pts", and its decimals (lib/format.ts words). */
+  unit: string;
+  dp: number;
 }) {
   const signed = (v: number, dp: number) => `${v >= 0 ? "+" : ""}${v.toFixed(dp)}`;
   const [best, next] = results;
@@ -522,7 +550,7 @@ function StreamerCall({
         tone="hold"
         why={
           best
-            ? `the best option, ${best.add.name}${best.drop ? ` for ${best.drop.name}` : ""}, nets ${signed(best.net, 2)} cats once the season cost is counted`
+            ? `the best option, ${best.add.name}${best.drop ? ` for ${best.drop.name}` : ""}, nets ${signed(best.net, dp)} ${unit} once the season cost is counted`
             : "no free agent has a game left"
         }
       >
@@ -535,9 +563,9 @@ function StreamerCall({
       tone="go"
       why={
         <>
-          {signed(best.deltaCats, 2)} cats and {signed(best.deltaWinPct, 1)}% win this week
-          {best.drop ? `; ${signed(-best.seasonCost, 2)} cats over the rest of the season` : ""}
-          {next ? `; ${(best.net - next.net).toFixed(2)} cats better than the next-best move` : ""}
+          {signed(best.deltaCats, dp)} {unit} and {signed(best.deltaWinPct, 1)}% win this week
+          {best.drop ? `; ${signed(-best.seasonCost, dp)} ${unit} over the rest of the season` : ""}
+          {next ? `; ${(best.net - next.net).toFixed(dp)} ${unit} better than the next-best move` : ""}
         </>
       }
     >

@@ -39,7 +39,7 @@ export default async function Page() {
 
   // Value of his line WHILE ON YOUR ROSTER, per game, on the Player Value scale (the
   // season pool as reference, exactly as Player Value and the Weekly Recap score it).
-  const valuer = makeValuer(league.seasonData?.playerPool ?? []);
+  const valuer = makeValuer(league.seasonData?.playerPool ?? [], league.format);
   const players: SeasonPlayer[] = ts.players.map((p) => {
     const stats: Record<string, number> = {};
     for (const s of STATS) stats[s] = Number(p[s] ?? 0);

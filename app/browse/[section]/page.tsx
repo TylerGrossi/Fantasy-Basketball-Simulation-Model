@@ -1,3 +1,4 @@
+import { hiddenPages } from "@/lib/format";
 import { notFound } from "next/navigation";
 import SectionIndex, { type IndexStat } from "@/components/SectionIndex";
 import { careerPlayers, careerTotals, headToHead, managerTable } from "@/lib/career";
@@ -39,7 +40,7 @@ export default async function Page({
 
   const league = await loadLeague();
   const me = await myTeam(league);
-  const { sections } = navFor(league.seasonOver);
+  const { sections } = navFor(league.seasonOver, hiddenPages(league.format));
   const s = sections.find((x) => x.key === key);
   if (!s) notFound();
 
@@ -94,7 +95,7 @@ function seasonStats(league: League, teamId: number): Stats {
     }
     out["/schedule"] = {
       value: `${mine.wins}–${mine.losses}${mine.ties ? `–${mine.ties}` : ""}`,
-      note: "category record",
+      note: league.format && league.format.kind !== "each" ? "record" : "category record",
     };
   }
 

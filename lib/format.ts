@@ -241,6 +241,12 @@ export function words(league: { format?: LeagueFormat }): Words {
     : { points: false, unit: "cats", expected: "Expected cats", cat: "Category", dp: 2 };
 }
 
+/** What a Value figure is measured in: standard deviations, or fantasy points. */
+export const valueNote = (f: LeagueFormat | undefined, categories: number): string =>
+  f?.kind === "points"
+    ? "Fantasy points a game above a replacement-level player"
+    : `Value over all ${categories} league categories: standard deviations above a replacement-level player`;
+
 /** Pages that a format has nothing to say on. */
 export function hiddenPages(f: LeagueFormat | undefined): string[] {
   const out: string[] = [];
@@ -254,7 +260,7 @@ export function hiddenPages(f: LeagueFormat | undefined): string[] {
   if (f.platform === "sleeper") {
     // Your ESPN career, drafts and nightly ESPN box score: not this league's.
     out.push("/history", "/history/players", "/history/head-to-head", "/history/managers", "/history/matchups");
-    out.push("/draft-recap", "/draft", "/gametime", "/recap");
+    out.push("/draft-recap", "/draft", "/gametime", "/recap", "/season-stats");
   }
   return out;
 }

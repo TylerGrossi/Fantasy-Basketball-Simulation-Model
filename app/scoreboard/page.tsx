@@ -57,6 +57,12 @@ export default async function Page({
   const league = await loadLeague();
   const me = await myTeam(league);
 
+  if (league.format?.kind === "roto") {
+    return <p className="notice">A roto league has no weekly matchups. The standings are on Season.</p>;
+  }
+  // One counted game a week (Sleeper Lock-In): no daily lineup to plan or bench.
+  const oneGame = !!league.format?.oneGame;
+
   const weeks = weekOptions(league, me.id);
   const asked = Number(sp.period);
   const isPast =
@@ -239,10 +245,10 @@ export default async function Page({
       <nav className="cm-jump" aria-label="Sections">
         <a href="#scoreboard">{fw ? "Schedule" : "Scoreboard"}</a>
         <a href="#odds">Win Prob</a>
-        <a href="#projections">Projections</a>
+        <a href="#projections">{oneGame ? "Lock" : "Projections"}</a>
         <a href="#streamers">Streamers</a>
-        <a href="#planner">Planner</a>
-        {!fw && <a href="#bench">Bench</a>}
+        {!oneGame && <a href="#planner">Planner</a>}
+        {!fw && !oneGame && <a href="#bench">Bench</a>}
       </nav>
       </div>
       {/* Each section's own address: /scoreboard#streamers etc. The URL follows your
@@ -375,6 +381,7 @@ export default async function Page({
         />
       </section>
 
+      {!oneGame && (
       <section id="planner" className="cm-sec">
         <h2 className="cm-h">Week Planner</h2>
         <WeekPlanner
@@ -387,9 +394,10 @@ export default async function Page({
           longTermValues={plannerLongTerm}
         />
       </section>
+      )}
 
       {/* Bench Strategy: not on a future week (owner, 2026-12-06). */}
-      {!fw && (
+      {!fw && !oneGame && (
       <section id="bench" className="cm-sec">
         <h2 className="cm-h">Bench Strategy</h2>
         <BenchView

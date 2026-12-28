@@ -13,8 +13,9 @@
  */
 
 import { legalStarters } from "./seatRule";
-import { normalCdf } from "./probability";
+import { matchupOutcome, normalCdf, type Moments } from "./probability";
 import type { LeagueData, PlayerRow, TeamSide } from "./league";
+import type { StreamerOptions, StreamerResult } from "./streamers";
 
 const pdf = (z: number) => Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI);
 
@@ -121,4 +122,67 @@ export function oneGameSide(league: LeagueData, players: OneGamePlayer[]): TeamS
   projMu[f] = Math.max(0, total - current);
   const cur = league.stats.map((_, i) => (i === f ? current : 0));
   return { players: rows, projMu, projVar, current: cur };
+}
+
+/**
+ * Every pickup in a one-game week, best first: lib/streamers.ts analyzeStreamers' answer
+ * for this format, in the same shape. A pickup is worth what he adds to the best legal
+ * lineup, this week and in a full week after it; a fourth bench game is worth nothing.
+ */
+export function oneGameStreamers(
+  league: LeagueData,
+  roster: PlayerRow[],
+  teamMoments: Moments,
+  oppMoments: Moments,
+  { hasOpenSpot = false, untouchables = new Set<string>(), limit = Infinity, horizon }: StreamerOptions = {}
+): { baseline: { win: number; expectedCats: number }; results: StreamerResult[] } {
+  const f = league.stats.indexOf("FPTS");
+  const cv = league.format?.cv ?? 0.4;
+  const layout = (league.rosterSlots ?? []).filter((s) => s !== "Bench" && s !== "IR");
+  const total = (pool: Array<{ name: string; worth: WeekWorth }>) => {
+    const line = weekLineup(pool, layout, league.eligibility);
+    return { mean: line.reduce((a, p) => a + p.worth.mean, 0), var: line.reduce((a, p) => a + p.worth.var, 0) };
+  };
+  const worthOf = (avg: number[], games: number) =>
+    weekWorth(avg[f] ?? 0, cv, Array<number>(Math.max(0, Math.round(games))).fill(PLAY_RATE));
+  const weekNow = roster.map((p) => ({
+    name: p.name,
+    worth: { mean: p.week?.exp ?? 0, var: (p.week?.sd ?? 0) ** 2, lockAt: 0 },
+  }));
+  const weeks = horizon?.weeks ?? 0;
+  const typical = roster.map((p) => ({ name: p.name, worth: worthOf(p.avg, horizon?.gamesPerWeek ?? 3) }));
+  const base = matchupOutcome(league, teamMoments, oppMoments);
+  const baseNow = total(weekNow);
+  const baseLater = total(typical);
+
+  const results: StreamerResult[] = [];
+  for (const fa of league.freeAgents) {
+    if (fa.gamesLeft <= 0) continue;
+    const now = { name: fa.name, worth: worthOf(fa.avg, fa.gamesLeft) };
+    const later = { name: fa.name, worth: worthOf(fa.avg, horizon?.gamesPerWeek ?? 3) };
+    let best: StreamerResult | null = null;
+    for (const drop of [...(hasOpenSpot ? [null] : []), ...roster.filter((p) => !untouchables.has(p.name))]) {
+      const without = <T extends { name: string }>(xs: T[]) => xs.filter((p) => p.name !== drop?.name);
+      const t = total([...without(weekNow), now]);
+      const deltaCats = t.mean - baseNow.mean;
+      const seasonCost = weeks > 0 && drop ? (baseLater.mean - total([...without(typical), later]).mean) * weeks : 0;
+      const net = deltaCats - seasonCost;
+      // Equal on points (two players who never start): drop the lesser one.
+      if (!best || net > best.net + 1e-9 || (Math.abs(net - best.net) <= 1e-9 && (drop?.value ?? 0) < (best.drop?.value ?? 0))) {
+        const mu = [...teamMoments.mu];
+        const v = [...teamMoments.var];
+        mu[f] += deltaCats;
+        v[f] = Math.max(0, v[f] + t.var - baseNow.var);
+        best = {
+          add: fa, drop, deltaCats, seasonCost, net, deltaWinPct: 0, win: 0,
+          netGames: fa.gamesLeft - (drop?.week?.games ?? 0), weekMoments: { ...teamMoments, mu, var: v },
+        };
+      }
+    }
+    if (!best) continue;
+    const win = matchupOutcome(league, best.weekMoments, oppMoments).win;
+    results.push({ ...best, win, deltaWinPct: (win - base.win) * 100 });
+  }
+  results.sort((a, b) => b.net - a.net);
+  return { baseline: { win: base.win, expectedCats: base.expectedCats }, results: results.slice(0, limit) };
 }

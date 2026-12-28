@@ -59,9 +59,15 @@ export default function CompareView({ league }: { league: LeagueData }) {
   );
 }
 
+const fpts = (p: PoolPlayer) => (p as unknown as { FPTS?: number }).FPTS;
+
 function Comparison({ a, b }: { a: PoolPlayer; b: PoolPlayer }) {
   const specs: Spec[] = [
     { label: "Value", a: a.value, b: b.value, higherIsBetter: true, signed: true },
+    // Points leagues only: the pool carries it there (lib/formatLeague.ts).
+    ...(fpts(a) != null && fpts(b) != null
+      ? [{ label: "Fantasy pts", a: fpts(a)!, b: fpts(b)!, higherIsBetter: true }]
+      : []),
     { label: "PTS", a: a.PTS, b: b.PTS, higherIsBetter: true },
     { label: "REB", a: a.REB, b: b.REB, higherIsBetter: true },
     { label: "AST", a: a.AST, b: b.AST, higherIsBetter: true },

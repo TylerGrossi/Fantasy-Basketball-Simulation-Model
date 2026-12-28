@@ -1,3 +1,4 @@
+import { startingLayout } from "@/lib/gaugeSides";
 import TeamCardView, { type TeamCardData } from "@/components/TeamCardView";
 import { makeValuer, VALUE_INPUTS, type StatLine } from "@/lib/percentiles";
 import { allPlayStarted, type LeagueData, type PoolPlayer } from "@/lib/league";
@@ -65,7 +66,7 @@ function buildTeams(
   const power = new Map((sd.powerRankings?.teams ?? []).map((p) => [p.teamId, p]));
   const w0 = new Map(week0.map((w) => [w.teamId, w.place]));
   const pool = sd.playerPool ?? [];
-  const valuer = makeValuer(pool);
+  const valuer = makeValuer(pool, league.format);
 
   return league.teams.map((t) => {
     const st = standings.get(t.id);
@@ -150,7 +151,7 @@ function buildTeams(
       trades: st?.trades ?? null,
       season: seasonLine,
       roster: rosterLine,
-      lineup: valueLineup(roster),
+      lineup: valueLineup(roster, league.format ? startingLayout(league) : STARTER_LAYOUT),
     };
   });
 }
@@ -161,7 +162,7 @@ function buildTeams(
  * the best eligible one in each slot in board order, so PG holds your best point guard.
  * Then the bench by value, then IR (not eligible to start).
  */
-function valueLineup(roster: PoolPlayer[]): TeamCardData["lineup"] {
+function valueLineup(roster: PoolPlayer[], slots: string[]): TeamCardData["lineup"] {
   const row = (p: PoolPlayer, slot: string) => ({
     name: p.name,
     nbaTeam: p.nbaTeam,
@@ -171,11 +172,11 @@ function valueLineup(roster: PoolPlayer[]): TeamCardData["lineup"] {
   });
   const ir = roster.filter((p) => p.lineupSlot === "IR");
   const active = roster.filter((p) => p.lineupSlot !== "IR");
-  const starters = bestLineup(active, STARTER_LAYOUT);
+  const starters = bestLineup(active, slots);
   const started = new Set(starters.filter((p): p is PoolPlayer => !!p).map((p) => p.name));
   const byValue = (a: PoolPlayer, b: PoolPlayer) => b.value - a.value;
   return [
-    ...starters.flatMap((p, i) => (p ? [row(p, STARTER_LAYOUT[i])] : [])),
+    ...starters.flatMap((p, i) => (p ? [row(p, slots[i])] : [])),
     ...active.filter((p) => !started.has(p.name)).sort(byValue).map((p) => row(p, "Bench")),
     ...[...ir].sort(byValue).map((p) => row(p, "IR")),
   ];

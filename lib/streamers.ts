@@ -26,6 +26,7 @@ import { playerMoments, playerRank, rowMoments, shiftGames } from "./league";
 import type { Moments } from "./probability";
 import { expectedScore, matchupOutcome, subtractMoments, addMoments } from "./probability";
 import { seatDay, type SeatRule } from "./seatRule";
+import { oneGameStreamers } from "./oneGame";
 
 export interface StreamerResult {
   /** The free agent to add. */
@@ -164,6 +165,7 @@ export function analyzeStreamers(
   oppMoments: Moments,
   options: StreamerOptions = {}
 ): { baseline: { win: number; expectedCats: number }; results: StreamerResult[] } {
+  if (league.format?.oneGame) return oneGameStreamers(league, roster, teamMoments, oppMoments, options);
   const {
     hasOpenSpot = false,
     untouchables = new Set<string>(),

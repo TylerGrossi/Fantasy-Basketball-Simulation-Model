@@ -7,6 +7,8 @@
  * k-(n-k).
  */
 
+import { normalCdf } from "@/lib/probability";
+
 interface Props {
   /** dist[k] = P(exactly k categories won). */
   distribution: number[];
@@ -76,6 +78,44 @@ export default function ScoreDistribution({ distribution, total, show = 10 }: Pr
         })}
       </div>
       <div className="dist-axis eyebrow">score outcome (you – opponent)</div>
+    </div>
+  );
+}
+
+/** A points league's version: the final margin, in even steps, from the two projections. */
+export function MarginDistribution({ mean, sd }: { mean: number; sd: number }) {
+  if (!(sd > 0)) return <p className="caption">Every score is in.</p>;
+  const raw = (5 * sd) / 9;
+  const unit = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * unit).find((s) => s >= raw) ?? raw;
+  const cols: Array<{ from: number; p: number }> = [];
+  for (let k = Math.floor((mean - 2.6 * sd) / step); k * step < mean + 2.6 * sd; k++) {
+    const p = normalCdf(((k + 1) * step - mean) / sd) - normalCdf((k * step - mean) / sd);
+    if (p >= 0.005) cols.push({ from: k * step, p });
+  }
+  const peak = Math.max(...cols.map((c) => c.p));
+  const n = (v: number) => `${v > 0 ? "+" : ""}${Number(v.toFixed(1))}`;
+  return (
+    <div className="dist">
+      <div className="dist-plot">
+        {cols.map(({ from, p }) => (
+          <div className="dist-col" key={from}>
+            <div className="dist-slot" style={{ height: PLOT_H + LABEL_H }}>
+              <div className="dist-pct">{(p * 100).toFixed(1)}%</div>
+              <div
+                className="dist-bar"
+                style={{
+                  height: `${Math.max(2, (p / peak) * PLOT_H).toFixed(2)}px`,
+                  background: from >= 0 ? "var(--good)" : "var(--bad)",
+                }}
+                title={`${n(from)} to ${n(from + step)}: ${(p * 100).toFixed(1)}%`}
+              />
+            </div>
+            <div className="dist-label">{n(from + step / 2)}</div>
+          </div>
+        ))}
+      </div>
+      <div className="dist-axis eyebrow">final margin (you – opponent)</div>
     </div>
   );
 }

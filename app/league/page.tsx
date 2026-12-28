@@ -1,3 +1,4 @@
+import { KIND_LABELS } from "@/lib/format";
 import Link from "next/link";
 import {
   LiveCategoryEdge,
@@ -41,6 +42,8 @@ export default async function Page() {
   const league = await loadLeague();
   const me = await myTeam(league);
   const pool = league.seasonData.playerPool ?? [];
+  // Roto has standings and no weekly matchup, so no score, odds or bracket.
+  const weekly = league.format?.kind !== "roto";
   // Week 0 of the power rankings: the opening-day value snapshot (see loadWeek0).
   const draft = await loadWeek0();
 
@@ -68,20 +71,20 @@ export default async function Page() {
     <div className="lh">
       <div className="lh-col lh-left">
         <MyTeamCard league={league} meId={me.id}>
-          <LiveMyWeek league={liveLeague} meId={me.id} teamNames={teamNames} />
+          {weekly && <LiveMyWeek league={liveLeague} meId={me.id} teamNames={teamNames} />}
         </MyTeamCard>
-        <LiveScoresCard
+        {weekly && <LiveScoresCard
           league={liveLeague}
           meId={me.id}
           teamNames={teamNames}
           label={periodLabel(league)}
-        />
+        />}
         <FreeAgentsCard pool={pool} />
       </div>
 
       <div className="lh-col lh-main">
         <HeaderCard league={league} />
-        <LiveCategoryEdge league={liveLeague} meId={me.id} teamNames={teamNames} />
+        {weekly && <LiveCategoryEdge league={liveLeague} meId={me.id} teamNames={teamNames} />}
         <MovesCard league={league} pool={pool} />
         <TrendsCard pool={pool} />
       </div>
@@ -89,7 +92,7 @@ export default async function Page() {
       <div className="lh-col lh-right">
         <StandingsCard league={league} meId={me.id} />
         <PowerCard league={league} meId={me.id} draft={draft} />
-        <TitleOddsCard league={league} meId={me.id} />
+        {weekly && <TitleOddsCard league={league} meId={me.id} />}
       </div>
     </div>
     </LiveMatchupsProvider>
@@ -111,6 +114,8 @@ function MyTeamCard({
 }) {
   const team = league.teams.find((t) => t.id === meId);
   if (!team) return null;
+  const roto = league.format?.kind === "roto";
+  const rotoPts = league.seasonData.standings?.find((s) => s.teamId === meId)?.rotoPoints;
 
   // Your roster's injury report: anyone ESPN lists as other than active.
   const m = league.matchups.find((x) => x.homeId === meId || x.awayId === meId);
@@ -125,7 +130,8 @@ function MyTeamCard({
       <div className="lh-me">
         <div className="lh-me-name">{team.name}</div>
         <div className="lh-me-sub mono">
-          {team.wins}-{team.losses}-{team.ties} · {ordinal(team.standing)} place
+          {roto ? `${(rotoPts ?? 0).toFixed(1)} points` : `${team.wins}-${team.losses}-${team.ties}`} ·{" "}
+          {ordinal(team.standing)} place
         </div>
       </div>
 
@@ -144,9 +150,9 @@ function MyTeamCard({
       )}
 
       <div className="lh-links">
-        <Link href="/scoreboard#roster">Roster</Link>
+        {!roto && <Link href="/scoreboard#roster">Roster</Link>}
         <Link href="/lineup">Lineup</Link>
-        <Link href="/scoreboard">Matchup</Link>
+        {!roto && <Link href="/scoreboard">Matchup</Link>}
       </div>
     </section>
   );
@@ -155,6 +161,7 @@ function MyTeamCard({
 /* ------------------------------------------------------------------ header */
 
 function HeaderCard({ league }: { league: LeagueData }) {
+  const f = league.format;
   const weeks = league.regularSeasonWeeks ?? 19;
   const asOf = new Date(league.generatedAt).toLocaleString("en-US", {
     timeZone: ET,
@@ -183,11 +190,11 @@ function HeaderCard({ league }: { league: LeagueData }) {
         </div>
         <div>
           <dt>Scoring</dt>
-          <dd>H2H each category</dd>
+          <dd>{f ? KIND_LABELS[f.kind] : "H2H each category"}</dd>
         </div>
         <div>
-          <dt>Categories</dt>
-          <dd>{league.categories.length}</dd>
+          <dt>{f?.kind === "points" ? "Format" : "Categories"}</dt>
+          <dd>{f?.kind === "points" ? (f.oneGame ? "One game a week" : f.name) : league.categories.length}</dd>
         </div>
         <div>
           <dt>Teams</dt>
@@ -367,6 +374,8 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
     (league.seasonData.playoffOdds ?? []).map((o) => [o.teamId, o.playoffProb])
   );
   const lead = rows[0];
+  const points = league.format?.kind === "points";
+  const roto = league.format?.kind === "roto";
   // Games back in a category league: half the gap in (wins - losses), the usual formula.
   const gb = (w: number, l: number) =>
     lead ? (lead.wins - w + (l - lead.losses)) / 2 : 0;
@@ -378,13 +387,20 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
         <thead>
           <tr>
             <th>Team</th>
+            {roto ? (
+              <th className="num">Points</th>
+            ) : (
+              <>
             <th className="num">W</th>
             <th className="num">L</th>
-            <th className="num">T</th>
+            {!points && <th className="num">T</th>}
+            {points && <th className="num" title="Points for">PF</th>}
             <th className="num">GB</th>
             <th className="num" title="Chance to make the playoffs, from the season simulation">
               Playoff
             </th>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -397,11 +413,18 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
                   <span className="lh-seed mono">{r.standing}</span>
                   {r.teamName}
                 </td>
+                {roto ? (
+                  <td className="num">{(r.rotoPoints ?? 0).toFixed(1)}</td>
+                ) : (
+                  <>
                 <td className="num">{r.wins}</td>
                 <td className="num">{r.losses}</td>
-                <td className="num">{r.ties}</td>
+                {!points && <td className="num">{r.ties}</td>}
+                {points && <td className="num">{Math.round(r.pointsFor ?? 0).toLocaleString("en-US")}</td>}
                 <td className="num">{back <= 0 ? "—" : back.toFixed(1).replace(/\.0$/, "")}</td>
                 <td className="num">{p == null ? "—" : `${Math.round(p)}%`}</td>
+                  </>
+                )}
               </tr>
             );
           })}

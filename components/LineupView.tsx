@@ -32,6 +32,8 @@ interface Props {
   categories: string[];
   lowerIsBetter: string[];
   slots: number;
+  /** The slots by name, in a format with its own (lib/format.ts). */
+  layout?: string[];
 }
 
 /** The columns ESPN shows that this export can actually fill. */
@@ -152,6 +154,7 @@ export default function LineupView({
   categories,
   lowerIsBetter,
   slots,
+  layout: slotNames,
 }: Props) {
   const idx = useMemo(() => {
     const m: Record<string, number> = {};
@@ -164,10 +167,11 @@ export default function LineupView({
 
   /** The layout, reconciled with the caller's slot COUNT. */
   const layout = useMemo(() => {
+    if (slotNames) return slotNames;
     if (slots === SLOT_LAYOUT.length) return SLOT_LAYOUT;
     if (slots < SLOT_LAYOUT.length) return SLOT_LAYOUT.slice(0, slots);
     return [...SLOT_LAYOUT, ...Array(slots - SLOT_LAYOUT.length).fill("UTIL")];
-  }, [slots]);
+  }, [slots, slotNames]);
 
   /** The lineup the app would pick for you, under the current value mode. */
   const best = useMemo(

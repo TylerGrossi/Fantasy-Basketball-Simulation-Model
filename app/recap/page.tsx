@@ -1,7 +1,7 @@
 import WeekSelect from "@/components/WeekSelect";
 import { headshotUrl } from "@/lib/playerPool";
 import PlayerLink from "@/components/PlayerLink";
-import { categoryValue, formatValue, winPctText, type LeagueData } from "@/lib/league";
+import { categoryValue, formatValue, scoreText, winPctText, type LeagueData } from "@/lib/league";
 import {
   loadBoxScores,
   loadGameLogs,
@@ -82,7 +82,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   const rising = [...movers].sort((a, b) => b.week - b.season! - (a.week - a.season!)).slice(0, MOVERS);
   const falling = [...movers].sort((a, b) => a.week - a.season! - (b.week - b.season!)).slice(0, MOVERS);
   const allPlay = [...r.teams].sort((a, b) => b.row.beat - a.row.beat || b.row.allPlayPct - a.row.allPlayPct);
-  const signed = (x: number, d = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(d)}`;
+  // Values carry a sign; fantasy points do not (lib/format.ts).
+  const points = league.format?.kind === "points";
+  const signed = (x: number, d = 1) => (points ? x.toFixed(d) : `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(d)}`);
 
   return (
     <div className="wr">
@@ -103,7 +105,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
       <div className="metrics">
         <Tile
           label="Your week"
-          value={mineRow?.result ? `${mineRow.result} ${mineRow.actual!.win}-${mineRow.actual!.loss}-${mineRow.actual!.tie}` : "—"}
+          value={mineRow?.result ? `${mineRow.result} ${mineRow.score}` : "—"}
           sub={mineRow?.opponentName ? `vs ${mineRow.opponentName}` : undefined}
           tone={mineRow?.result === "W" ? "good" : mineRow?.result === "L" ? "bad" : undefined}
         />
@@ -128,7 +130,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
       </div>
 
       <h2>Fantasy Team of the Week</h2>
-      <TeamOfWeek seats={teamOfTheWeek(league, r.players)} teamName={teamName} me={me.id} />
+      <TeamOfWeek plus={points ? "" : "+"} seats={teamOfTheWeek(league, r.players)} teamName={teamName} me={me.id} />
 
       <div className="wr-grid wr-even">
         <section>
@@ -152,7 +154,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
                     <td>{teamName(teamId)}</td>
                     <td>
                       <span className={`wr-res ${row.result === "W" ? "w" : row.result === "L" ? "l" : ""}`}>{row.result ?? "—"}</span>{" "}
-                      <span className="mono">{row.actual ? `${row.actual.win}-${row.actual.loss}-${row.actual.tie}` : ""}</span>
+                      <span className="mono">{row.score}</span>
                     </td>
                     <td className="num">
                       {row.allPlay.win}-{row.allPlay.loss}-{row.allPlay.tie}
@@ -170,12 +172,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
         </section>
 
         <section>
-          <h2>Category leaders</h2>
+          <h2>{points ? "Stat leaders" : "Category leaders"}</h2>
           <div className="table-scroll">
             <table className="sheet">
               <thead>
                 <tr>
-                  <th>Cat</th>
+                  <th>{points ? "Stat" : "Cat"}</th>
                   <th>Best</th>
                   <th className="num" />
                   <th>Worst</th>
@@ -230,7 +232,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
                   </th>
                 ))}
                 <th className="num wr-hide-sm">FG</th>
-                <th className="num">GS</th>
+                <th className="num">{points ? "Pts" : "GS"}</th>
               </tr>
             </thead>
             <tbody>
@@ -269,7 +271,7 @@ const one = (x: number) => (Math.abs(x) < 0.05 ? "0.0" : x.toFixed(1));
  * The best lineup of the week as a bar chart (Starter Rankings' look): headshot, a bar
  * sized by the week's total value with the value on it, then slot, player and team.
  */
-function TeamOfWeek({ seats, teamName, me }: { seats: TeamOfWeekSeat[]; teamName: (id: number) => string; me: number }) {
+function TeamOfWeek({ seats, teamName, me, plus }: { plus: string; seats: TeamOfWeekSeat[]; teamName: (id: number) => string; me: number }) {
   if (!seats.some((s) => s.player)) return <p className="caption">No player lines for this week in the export.</p>;
   const top = Math.max(...seats.map((s) => s.total ?? 0), 1);
   let util = 0;
@@ -286,7 +288,7 @@ function TeamOfWeek({ seats, teamName, me }: { seats: TeamOfWeekSeat[]; teamName
                 className={`sr-bar-fill${s.player ? "" : " sr-bar-empty"}`}
                 style={{ height: `${Math.max(((s.total ?? 0) / top) * 100, 6)}%` }}
               >
-                <span className="sr-bar-rank">{s.total == null ? "—" : `+${s.total.toFixed(1)}`}</span>
+                <span className="sr-bar-rank">{s.total == null ? "—" : `${plus}${s.total.toFixed(1)}`}</span>
               </div>
             </div>
           </div>
@@ -344,7 +346,7 @@ function TeamOfWeek({ seats, teamName, me }: { seats: TeamOfWeekSeat[]; teamName
               <td>{labels[i]}</td>
               <td>{s.player ? <PlayerLink name={s.player.name} /> : "—"}</td>
               <td>{s.player ? teamName(s.player.teamId) : ""}</td>
-              <td className="num mono">{s.total == null ? "" : `+${s.total.toFixed(1)}`}</td>
+              <td className="num mono">{s.total == null ? "" : `${plus}${s.total.toFixed(1)}`}</td>
             </tr>
           ))}
         </tbody>
@@ -385,7 +387,14 @@ function MatchupCard({
 }) {
   const lower = new Set(league.lowerIsBetter);
   // Scoreboard order (ESPN's), as every scoreboard in the app keeps it.
-  const cats = league.categories;
+  const cats = league.categories.filter((c) => c !== "FPTS"); // the score itself, in a points league
+  // Forecasts are logged for the site's own scoring only.
+  const forecasts = !league.format;
+  // A points card's score is one side's own total: its opponent's is on the row below.
+  const score = (you: number[], opp: number[]) =>
+    league.format?.kind === "points"
+      ? formatValue("FPTS", categoryValue(league.stats, you, "FPTS"))
+      : scoreText(league, you, opp);
   const sides = [
     { id: m.homeId, vec: m.home, other: m.away, won: m.score.home, lost: m.score.away, pre: m.pre?.home, xc: m.pre?.xHome },
     { id: m.awayId, vec: m.away, other: m.home, won: m.score.away, lost: m.score.home, pre: m.pre?.away, xc: m.pre?.xAway },
@@ -398,8 +407,8 @@ function MatchupCard({
           <colgroup>
             <col className="wr-col-team" />
             <col className="wr-col-score" />
-            <col className="wr-col-pre" />
-            <col className="wr-col-xc" />
+            {forecasts && <col className="wr-col-pre" />}
+            {forecasts && <col className="wr-col-xc" />}
             {cats.map((c) => (
               <col key={c} />
             ))}
@@ -408,8 +417,8 @@ function MatchupCard({
             <tr>
               <th aria-label="Team" />
               <th className="num">Score</th>
-              <th className="num">Pre-week</th>
-              <th className="num" title="Expected categories won, pre-week">xCats</th>
+              {forecasts && <th className="num">Pre-week</th>}
+              {forecasts && <th className="num" title="Expected categories won, pre-week">xCats</th>}
               {cats.map((c) => (
                 <th key={c} className="num">
                   {c}
@@ -425,10 +434,10 @@ function MatchupCard({
                   {m.upset && s.id === m.winnerId && <span className="wr-upset">Upset</span>}
                 </td>
                 <td className="num mono wr-strong">
-                  {s.won}-{s.lost}-{m.score.tie}
+                  {score(s.vec, s.other)}
                 </td>
-                <td className="num mono">{s.pre == null ? "—" : winPctText(s.pre)}</td>
-                <td className="num mono">{s.xc == null ? "—" : s.xc.toFixed(1)}</td>
+                {forecasts && <td className="num mono">{s.pre == null ? "—" : winPctText(s.pre)}</td>}
+                {forecasts && <td className="num mono">{s.xc == null ? "—" : s.xc.toFixed(1)}</td>}
                 {cats.map((c) => {
                   const a = categoryValue(league.stats, s.vec, c);
                   const b = categoryValue(league.stats, s.other, c);

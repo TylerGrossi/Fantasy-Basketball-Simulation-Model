@@ -5,6 +5,8 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 import {
   applyAvailability,
   categoryRecord,
+  categoryValue,
+  formatValue,
   scoreboardRows,
   winProbability,
   type LeagueData,
@@ -32,7 +34,9 @@ interface LiveLine {
   homeId: number;
   awayId: number;
   /** Category record from the HOME side: [won, lost, tied]. */
-  home: [number, number, number];
+  /** Each side's score, ready to print (lib/league.ts scoreText in a points league). */
+  homeRec: string;
+  awayRec: string;
   /** P(home wins the week), ties split. */
   /** Each side's chance to win outright — the same `.win` Current Matchup shows. */
   homeWin: number;
@@ -85,7 +89,12 @@ function useLiveMatchups(league: LeagueData, meId: number) {
       return {
         homeId: m.homeId,
         awayId: m.awayId,
-        home: [rec.win, rec.loss, rec.tie],
+        ...(league.format?.kind === "points"
+          ? {
+              homeRec: formatValue("FPTS", categoryValue(league.stats, homeVec, "FPTS")),
+              awayRec: formatValue("FPTS", categoryValue(league.stats, awayVec, "FPTS")),
+            }
+          : { homeRec: `${rec.win}-${rec.loss}-${rec.tie}`, awayRec: `${rec.loss}-${rec.win}-${rec.tie}` }),
         homeWin: p.win,
         awayWin: p.loss,
       };
@@ -123,10 +132,9 @@ function useSharedMatchups(): LiveMatchups {
 /** The same matchup seen from `teamId`'s side. */
 function sideOf(s: LiveLine, teamId: number) {
   const isHome = s.homeId === teamId;
-  const [w, l, t] = s.home;
   return {
     oppId: isHome ? s.awayId : s.homeId,
-    rec: isHome ? `${w}-${l}-${t}` : `${l}-${w}-${t}`,
+    rec: isHome ? s.homeRec : s.awayRec,
     win: isHome ? s.homeWin : s.awayWin,
   };
 }
@@ -228,6 +236,31 @@ export function LiveCategoryEdge({
 }) {
   const { myOutcome: out, myOppId } = useSharedMatchups();
   if (!out || myOppId == null) return null;
+  // A points league (lib/format.ts): where the projected points stand, both sides.
+  if (out.oppExpected != null) {
+    const top = Math.max(out.expectedCats, out.oppExpected, 1);
+    return (
+      <section className="lh-card">
+        <h2 className="lh-h">
+          Projected Points <span className="lh-h-note">vs {teamNames[myOppId] ?? "Opponent"}</span>
+        </h2>
+        <div className="lh-edge lh-edge-pts">
+          {([["You", out.expectedCats], ["Opp", out.oppExpected]] as const).map(([who, v]) => (
+            <div className="lh-edge-row" key={who}>
+              <span className="lh-edge-cat">{who}</span>
+              <span className="lh-edge-track" aria-hidden="true">
+                <span className="lh-edge-you" style={{ width: `${((v / top) * 100).toFixed(2)}%` }} />
+              </span>
+              <span className={`lh-edge-p mono ${v === top ? "up" : "dn"}`}>{v.toFixed(1)}</span>
+            </div>
+          ))}
+        </div>
+        <Link href="/scoreboard#odds" className="lh-more">
+          Full matchup model
+        </Link>
+      </section>
+    );
+  }
   return (
     <section className="lh-card">
       <h2 className="lh-h">

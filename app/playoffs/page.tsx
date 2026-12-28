@@ -47,6 +47,8 @@ export default async function Page() {
   const league = await loadLeague();
   const me = await myTeam(league);
   const odds = league.seasonData?.playoffOdds ?? [];
+  // One column a playoff spot: four in the site's league, the format's own elsewhere.
+  const seeds = Array.from({ length: (league.format && league.seasonData.seasonInputs?.playoffTeams) || 4 }, (_, i) => i + 1);
   const finalists = league.seasonData?.championshipFinalists ?? [];
 
   if (!odds.length) {
@@ -121,7 +123,7 @@ export default async function Page() {
               )}
               {!isChampionship && !inPlayoffs && (
                 <>
-                  {[1, 2, 3, 4].map((s) => (
+                  {seeds.map((s) => (
                     <th className="num" key={s}>
                       #{s}*
                     </th>
@@ -154,7 +156,7 @@ export default async function Page() {
                   )}
                   {!isChampionship && !inPlayoffs && (
                     <>
-                      {[1, 2, 3, 4].map((s) => {
+                      {seeds.map((s) => {
                         const pct = t.seedProbs?.[String(s)] ?? 0;
                         return (
                           <td className="num" key={s} style={pctStyle(pct)}>

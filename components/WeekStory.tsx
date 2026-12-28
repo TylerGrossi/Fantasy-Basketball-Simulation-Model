@@ -39,10 +39,13 @@ export default function WeekStory({
   data,
   focus,
   opp,
+  points = false,
 }: {
   data: WeekStoryData;
   focus: Side;
   opp: Side;
+  /** A points league: totals and stats in place of a category score. */
+  points?: boolean;
 }) {
   const hasDays = data.dates.length > 0;
   return (
@@ -58,16 +61,18 @@ export default function WeekStory({
           {hasDays && (
             <div className="wst-card">
               <h3 className="wst-h">Score by day</h3>
-              <p className="wst-sub">The category score at the end of each day.</p>
-              <ScoreByDay days={data.byDay} focus={focus} opp={opp} />
+              <p className="wst-sub">
+                {points ? "Fantasy points at the end of each day." : "The category score at the end of each day."}
+              </p>
+              <ScoreByDay days={data.byDay} focus={focus} opp={opp} points={points} />
             </div>
           )}
         </div>
         <div className="wst-card">
-          <h3 className="wst-h">Category margins</h3>
+          <h3 className="wst-h">{points ? "Stat margins" : "Category margins"}</h3>
           <p className="wst-sub">
             Final margin in typical weekly spreads (1 = one standard deviation of team-weeks
-            in that category). Short bars were close.
+            in that {points ? "stat" : "category"}). Short bars were close.
           </p>
           <Margins margins={data.margins} focus={focus} opp={opp} showPre={!!data.forecast} />
         </div>
@@ -75,7 +80,7 @@ export default function WeekStory({
 
       {hasDays && (
         <div className="wst-card">
-          <h3 className="wst-h wst-h-solo">Category race</h3>
+          <h3 className="wst-h wst-h-solo">{points ? "Stat race" : "Category race"}</h3>
           <RaceGrid race={data.race} focus={focus} opp={opp} />
         </div>
       )}
@@ -170,7 +175,7 @@ function ForecastStrip({ f, focus, opp }: { f: WeekForecast; focus: Side; opp: S
 
 // ---- 2. score by day -------------------------------------------------------------
 
-function ScoreByDay({ days, focus, opp }: { days: DayScore[]; focus: Side; opp: Side }) {
+function ScoreByDay({ days, focus, opp, points }: { days: DayScore[]; focus: Side; opp: Side; points: boolean }) {
   const total = (d: DayScore) => d.win + d.loss + d.tie || 1;
 
   return (
@@ -190,7 +195,7 @@ function ScoreByDay({ days, focus, opp }: { days: DayScore[]; focus: Side; opp: 
                 {d.loss > 0 && <span className="wst-seg wst-o" style={{ flexGrow: d.loss / t }} />}
               </div>
               <span className="wst-day-s mono">
-                {d.win}-{d.loss}-{d.tie}
+                {points ? `${d.win}-${d.loss}` : `${d.win}-${d.loss}-${d.tie}`}
               </span>
             </div>
           );
@@ -302,14 +307,17 @@ function GameCard({ g, rank }: { g: StandoutGame; rank: number }) {
         </div>
         <div className="wst-game-line mono">{lineSummary(g.line)}</div>
       </div>
-      <span className="wst-game-gs mono" title="Game Score">
-        {signed(g.gs)}
+      <span className="wst-game-gs mono" title={g.line.FPTS != null ? "Fantasy points" : "Game Score"}>
+        {gsText(g)}
       </span>
     </div>
   );
 }
 
 // ---- 11. day-by-day grid (in each team panel) ------------------------------------
+
+/** A game's score: signed Game Score, or plain fantasy points in a points league. */
+const gsText = (g: { gs: number; line: StatLine }) => (g.line.FPTS != null ? g.gs.toFixed(1) : signed(g.gs));
 
 /** Game Score bands for a day cell: a strong night, a good one, a poor one, a bad one. */
 const gsBand = (gs: number) =>
@@ -368,17 +376,17 @@ export function DayGrid({
                     }
                     return (
                       <td
-                        className={`num ${gsBand(c.gs)}`}
+                        className={`num ${gsBand(c.tone ?? c.gs)}`}
                         key={d}
-                        title={`${dayLabel(d)}: ${lineSummary(c.line)} · Game Score ${signed(c.gs)}`}
+                        title={`${dayLabel(d)}: ${lineSummary(c.line)} · ${c.tone == null ? "Game Score" : "Fantasy points"} ${gsText(c)}`}
                       >
-                        {signed(c.gs)}
+                        {gsText(c)}
                       </td>
                     );
                   })}
                   <td className="num wst-dg-gp">{Object.keys(row).length}</td>
                   <td className="num wst-dg-tot">
-                    {signed(Object.values(row).reduce((a, c) => a + c.gs, 0))}
+                    {gsText({ gs: Object.values(row).reduce((a, c) => a + c.gs, 0), line: Object.values(row)[0]?.line ?? {} })}
                   </td>
                   <VsCell w={detail.vsSeason[name]} cap={vsCap} cls={side === "focus" ? "wst-f" : "wst-o"} />
                 </tr>

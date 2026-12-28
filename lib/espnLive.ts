@@ -1,5 +1,6 @@
 import type { EspnGameLog } from "./gamelogTypes";
 import type { PoolPlayer } from "./league";
+import type { LeagueFormat } from "./format";
 import { doubleDouble, makeValuer, valueTotal, VALUE_INPUTS, type StatLine, type ValueSplit } from "./percentiles";
 import { isAllStar, isRegularSeason } from "./gamelogTypes";
 
@@ -334,11 +335,12 @@ async function getJson<T>(url: string, ms = 10_000): Promise<T | null> {
 /** One player's valued game list, or null when ESPN is unreachable or has no log. */
 export async function fetchPlayerGames(
   playerId: number,
-  pool: PoolPlayer[]
+  pool: PoolPlayer[],
+  format?: LeagueFormat
 ): Promise<PlayerGame[] | null> {
   const raw = await getJson<EspnGameLog>(LOG_URL(playerId));
   if (!raw) return null;
-  const games = parseGameLog(raw, makeValuer(pool));
+  const games = parseGameLog(raw, makeValuer(pool, format));
   return games.length ? games : null;
 }
 
