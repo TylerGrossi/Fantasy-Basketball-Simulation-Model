@@ -1,6 +1,6 @@
 "use client";
 
-import { words, type Words } from "@/lib/format";
+import { shownValue, valueLabel, words, type LeagueFormat, type Words } from "@/lib/format";
 import { useMemo } from "react";
 import type { LeagueData, Matchup } from "@/lib/league";
 import { sideMoments } from "@/lib/league";
@@ -187,11 +187,11 @@ export default function BenchView({
           <p className="caption ctx">
             Days not everyone with a game can start: more than {win.slots} playing, or too many
             at one position. Every legal lineup ({[...new Set(startingLayout(league))].join(", ")}) is scored against
-            this matchup and compared with starting by season value. <b>One game</b> is what that player&apos;s game that
+            this matchup and compared with starting by season {t.points ? "FP/G" : "value"}. <b>One game</b> is what that player&apos;s game that
             night adds to {t.points ? "projected points" : "expected categories"} and win chance (negative means it hurts you).
           </p>
           {crowded.map((d) => (
-            <CrowdedDayCard key={d.date} day={d} categories={league.categories} t={t} />
+            <CrowdedDayCard key={d.date} day={d} categories={league.categories} t={t} format={league.format} />
           ))}
         </>
       )}
@@ -212,7 +212,7 @@ const lastName = (n: string) => {
  * numbers in brackets — what each sat player's game is worth, and how far ahead of the
  * next-best option (his closest one-for-one swap) the call is, without naming that player.
  */
-function CrowdedDayCard({ day, categories, t }: { day: CrowdedDay; categories: string[]; t: Words }) {
+function CrowdedDayCard({ day, categories, t, format }: { day: CrowdedDay; categories: string[]; t: Words; format?: LeagueFormat }) {
   const dp = t.points ? 1 : 3;
   const sits = day.players.filter((p) => p.recSit);
   return (
@@ -258,7 +258,7 @@ function CrowdedDayCard({ day, categories, t }: { day: CrowdedDay; categories: s
               <th>Slot</th>
               <th>Player</th>
               <th>Pos</th>
-              <th className="num">Value</th>
+              <th className="num">{valueLabel(format)}</th>
               <th className="num">One game: {t.unit}</th>
               <th className="num">One game: win %</th>
               <th>{t.points ? "Swap" : "Swap (xCats)"}</th>
@@ -280,7 +280,7 @@ function CrowdedDayCard({ day, categories, t }: { day: CrowdedDay; categories: s
                     <PlayerLink name={p.name} /> <span className="bn-note">{p.nbaTeam}</span>
                   </td>
                   <td className="mono bn-cats">{p.positions?.join(", ") || "?"}</td>
-                  <td className="num">{p.value.toFixed(1)}</td>
+                  <td className="num">{shownValue(format, p.value).toFixed(1)}</td>
                   <td className={`num${p.gameCats < 0 ? " bn-neg" : ""}`}>{signed(p.gameCats, dp)}</td>
                   <td className={`num${p.gameWinPct < 0 ? " bn-neg" : ""}`}>{signed(p.gameWinPct, 1)}%</td>
                   <td

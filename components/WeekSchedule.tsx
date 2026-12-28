@@ -1,5 +1,6 @@
 "use client";
 
+import { words } from "@/lib/format";
 import { useEffect, useMemo, useState } from "react";
 import type { LeagueData, PlayerRow } from "@/lib/league";
 import { playerStatus } from "@/lib/playerPool";
@@ -162,7 +163,7 @@ export default function WeekSchedule({
             </b>{" "}
             ({overDays.map((x) => `${dayLabel(x.d)}: ${x.count} playing, ${x.starts.size} start`).join("; ")}).
             Grayed games sit: the Bench section&apos;s pick on days still to play, positions
-            checked; by value on days already played.
+            checked; by {words(league).points ? "FP/G" : "value"} on days already played.
           </>
         )}
       </p>

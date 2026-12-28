@@ -323,7 +323,7 @@ export default function LineupView({
         </div>
 
         <p className="caption ctx">
-          Your best legal {layout.length === 10 ? "ten" : layout.length} by the value basis chosen above: Season for the long view,
+          Your best legal {layout.length === 10 ? "ten" : layout.length} by the {points ? "fantasy points" : "value basis"} chosen above: Season for the long view,
           30D or 15D to start whoever is in form. The board starts filled with it;
           move players to try a different lineup and compare the totals.
         </p>
@@ -471,7 +471,7 @@ export default function LineupView({
           </table>
         </div>
         <p className="caption">
-          Ranked by the selected value basis. &ldquo;Start&rdquo; appears when a legal slot
+          Ranked by the selected {points ? "fantasy points" : "value basis"}. &ldquo;Start&rdquo; appears when a legal slot
           is open; otherwise drag them onto the starter you want to replace.
         </p>
 
