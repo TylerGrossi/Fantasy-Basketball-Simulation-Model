@@ -129,12 +129,12 @@ export function dynastyValues(league: LeagueData): DynastyValues | null {
   const long = Object.fromEntries([...worth].map(([n, y]) => [n, Math.round(discounted(y, 1) * scale)]));
 
   /*
-   * Picks: what the last two rookie classes are worth in this league, best first (a season's
+   * Picks: what the last three rookie classes are worth in this league, best first (a season's
    * worth counts from the year they are drafted). A slot is worth the average of the players
    * around it, because nobody drafts in the order it turns out.
    */
-  const byClass = [0, 2].map((exp) =>
-    // The feed gives rookies 0 and second-year players 2.
+  const byClass = [0, 2, 3].map((exp) =>
+    // The feed counts this season for everyone but rookies: 0, 2, 3.
     pool.filter((p) => p.exp === exp).map((p) => discounted(worth.get(p.name)!, 0) * scale).sort((a, b) => b - a)
   );
   const classes = byClass.filter((c) => c.length);
@@ -142,7 +142,7 @@ export function dynastyValues(league: LeagueData): DynastyValues | null {
     let sum = 0;
     let of = 0;
     for (let r = 1; r <= 60; r++) {
-      const w = Math.exp(-0.5 * (Math.log(r / slot) / 0.6) ** 2) / r;
+      const w = Math.exp(-0.5 * (Math.log(r / slot) / 0.8) ** 2) / r;
       of += w;
       for (const c of classes) sum += (w * (c[r - 1] ?? 0)) / classes.length;
     }
