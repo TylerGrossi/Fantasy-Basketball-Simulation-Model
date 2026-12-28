@@ -145,6 +145,7 @@ export default function TradeView({
    * category that moves by 0.04 prints as "–" in the table, so counting it as a win up
    * here would be the summary contradicting the working directly beneath it.
    */
+  const shiftCats = SHIFT_CATS.filter((c) => !league.format || league.categories.includes(c));
   const { catUp, catDown } = useMemo(() => {
     let up = 0;
     let down = 0;
@@ -155,7 +156,7 @@ export default function TradeView({
       if (good) up += 1;
       else down += 1;
     };
-    for (const c of SHIFT_CATS) tally(before[c] ?? 0, after[c] ?? 0, c === "TO");
+    for (const c of shiftCats) tally(before[c] ?? 0, after[c] ?? 0, c === "TO");
     tally(ratio(before, "FGM", "FGA") * 100, ratio(after, "FGM", "FGA") * 100);
     tally(ratio(before, "FTM", "FTA") * 100, ratio(after, "FTM", "FTA") * 100);
     return { catUp: up, catDown: down };
@@ -429,7 +430,7 @@ export default function TradeView({
                   </tr>
                 </thead>
                 <tbody>
-                  {SHIFT_CATS.map((c) => (
+                  {shiftCats.map((c) => (
                     <ShiftRow
                       key={c}
                       label={c}

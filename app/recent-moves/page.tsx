@@ -47,7 +47,7 @@ export default async function Page() {
    * engine as the Playoffs page and Streamers). Only the players these moves touch cross
    * to the client, plus the engine's inputs - not the pool.
    */
-  const pack = league.teams.length
+  const pack = league.teams.length && league.format?.kind !== "roto"
     ? buildSeasonPack(league, league.teams[0].id, new Set(moves.map((m) => m.player)))
     : null;
   const odds = pack

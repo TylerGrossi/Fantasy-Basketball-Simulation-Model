@@ -55,7 +55,7 @@ export default function WeekStory({
         <Legend focus={focus} opp={opp} />
       </div>
 
-      <div className="wst-two">
+      <div className={hasDays || data.forecast || !points ? "wst-two" : undefined}>
         <div className="wst-stack">
           {data.forecast && <ForecastStrip f={data.forecast} focus={focus} opp={opp} />}
           {hasDays && (

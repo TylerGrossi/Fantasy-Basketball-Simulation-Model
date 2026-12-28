@@ -324,8 +324,8 @@ export default function AgentView({
             {hello}, {teamName}
           </h1>
           <p>
-            Your fantasy basketball assistant. Ask about player values, waiver pickups,
-            trades, or category strengths — I read your league&rsquo;s real data and can
+            Your fantasy basketball assistant. Ask about {points ? "fantasy points" : "player values"}, waiver pickups,
+            {points ? "or trades" : "trades, or category strengths"} — I read your league&rsquo;s real data and can
             search the web for live NBA news.
           </p>
         </div>

@@ -1,3 +1,4 @@
+import { rotoTable } from "@/lib/roto";
 import { shownPool } from "@/lib/playerPool";
 import { FPTS } from "@/lib/format";
 import { startingLayout } from "@/lib/gaugeSides";
@@ -71,6 +72,7 @@ function buildTeams(
   const w0 = new Map(week0.map((w) => [w.teamId, w.place]));
   const pool = sd.playerPool ?? [];
   const valuer = makeValuer(pool, league.format);
+  const roto = league.format?.kind === "roto" ? rotoTable(league).teams : null;
 
   return league.teams.map((t) => {
     const st = standings.get(t.id);
@@ -153,7 +155,7 @@ function buildTeams(
       week0Place: w0.get(t.id) ?? null,
       playoffProb: o?.playoffProb ?? null,
       ...(st?.rotoPoints != null ? { rotoPoints: st.rotoPoints } : {}),
-      titleProb: o?.championshipProb ?? null,
+      titleProb: roto ? (roto.find((x) => x.id === t.id)?.first ?? 0) * 100 : (o?.championshipProb ?? null),
       acquisitions: st?.acquisitions ?? null,
       trades: st?.trades ?? null,
       season: seasonLine,

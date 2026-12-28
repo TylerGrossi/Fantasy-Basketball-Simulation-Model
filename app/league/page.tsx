@@ -93,7 +93,7 @@ export default async function Page() {
 
       <div className="lh-col lh-right">
         <StandingsCard league={league} meId={me.id} />
-        <PowerCard league={league} meId={me.id} draft={draft} />
+        {weekly && <PowerCard league={league} meId={me.id} draft={draft} />}
         <TitleOddsCard league={league} meId={me.id} />
       </div>
     </div>
@@ -625,8 +625,8 @@ function TitleOddsCard({ league, meId }: { league: LeagueData; meId: number }) {
           ))}
         </div>
       )}
-      <Link href="/playoffs" className="lh-more">
-        Playoff Odds
+      <Link href={roto ? "/rankings" : "/playoffs"} className="lh-more">
+        {roto ? "Power Rankings" : "Playoff Odds"}
       </Link>
     </section>
   );

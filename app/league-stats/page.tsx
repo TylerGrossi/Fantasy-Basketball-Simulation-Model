@@ -1,3 +1,4 @@
+import { careerOrder } from "@/lib/catOrder";
 import { rotoTable } from "@/lib/roto";
 import PointsScoring from "@/components/PointsScoring";
 import SortableTable, { type SortCell, type SortCol, type SortRow } from "@/components/SortableTable";
@@ -123,9 +124,9 @@ export default async function Page() {
     },
   }));
 
-  // Off the site's own league: its scored stats first, and none it has no totals for.
+  // Off the site's own league: the categories it scores.
   const cats = league.format
-    ? [...new Set([...league.categories, ...CATS])].filter((c) => standings.some((t) => t.catTotals[c]))
+    ? careerOrder(league.categories)
     : CATS;
   const catCols: SortCol[] = [
     { key: "rank", label: "Rk", num: true },
@@ -176,6 +177,8 @@ export default async function Page() {
     // manager left on the table. Days with more players playing than slots don't count.
     { key: "bench", label: "Left on Bench", shortLabel: "Bench", num: true },
   ];
+
+  if (kind === "roto") txnCols.splice(1, 1); // no weekly losses to count
 
   const txnRows: SortRow[] = standings.map((t) => ({
     id: t.teamId,

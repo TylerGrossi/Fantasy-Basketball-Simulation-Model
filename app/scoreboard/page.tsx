@@ -1,3 +1,4 @@
+import { boxColumns } from "@/lib/format";
 import BenchView from "@/components/BenchView";
 import LiveBoxScores from "@/components/LiveBoxScores";
 import MatchupDeck from "@/components/MatchupDeck";
@@ -307,6 +308,8 @@ export default async function Page({
           />
           <MatchupDeck
             box={
+              // One counted score a player: the lock table below has them all.
+              oneGame ? undefined :
               // Live from ESPN (players' matchup-to-date lines, games in progress
               // included), painted from the exported lines first.
               <LiveBoxScores
@@ -314,6 +317,7 @@ export default async function Page({
                 teamId={me.id}
                 live={liveOn}
                 stats={league.stats}
+                columns={league.format?.kind === "points" ? boxColumns(league.format.weights ?? {}) : undefined}
                 youName={r.youName}
                 oppName={r.oppName}
                 snapshotYou={you.current}

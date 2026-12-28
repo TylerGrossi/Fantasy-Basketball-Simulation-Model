@@ -1,3 +1,4 @@
+import { hiddenPages, type LeagueFormat } from "@/lib/format";
 import Link from "next/link";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
 import { nameHasSeason } from "@/lib/league";
@@ -189,6 +190,30 @@ const DIRECTORY: Array<{
   },
 ];
 
+/** This page's copy is written for the site's own league; another format reads its own terms. */
+const POINTS_COPY: Record<string, string> = {
+  "A real probability for the current matchup, category by category, updating as games finish rather than after they do.":
+    "A real probability for the current matchup, updating as games finish rather than after they do.",
+  "What a deal does to each category before you accept it, so a trade that looks even on names can be judged on effect.":
+    "What a deal does to your lineup's fantasy points before you accept it, so a trade that looks even on names can be judged on effect.",
+  "Each player's remaining production as a distribution rather than a point estimate: a mean and a variance per category.":
+    "Each player's remaining fantasy points as a distribution rather than a point estimate: a mean and a variance.",
+  "Closed-form odds for all 15 categories, then the exact distribution of how many of them you win.":
+    "Closed-form odds of your total beating your opponent's, and how large the margin is likely to be.",
+  "Poisson-binomial DP": "Normal margin model",
+  "League-category marginal value": "Marginal fantasy points",
+  "The matchup category by category, live from ESPN.": "This week's matchup, live.",
+  "Rostered players and free agents by league value.": "Rostered players and free agents by fantasy points.",
+  "What a trade does to your category strength.": "What a trade does to your lineup's points.",
+  "Two players side by side, category by category.": "Two players side by side.",
+};
+function inFormat(text: string, f?: LeagueFormat): string {
+  if (!f) return text;
+  if (f.kind === "points") return POINTS_COPY[text] ?? text;
+  if (f.kind === "roto" && text.startsWith("Closed-form")) return `Where every team should finish in all ${f.categories?.length ?? 0} categories, and what that is worth in standings points.`;
+  return text.replace("all 15 categories", `all ${f.categories?.length ?? 15} categories`);
+}
+
 export default async function Page() {
   const league = await loadLeague();
   const me = await myTeam(league);
@@ -200,12 +225,15 @@ export default async function Page() {
   // In season, Game Day leads the phone grid in League Home's slot (owner, 2026-10-21);
   // League Home is one tap away in the Season index. Offseason there are no games, so
   // the slot goes back to League Home.
-  const tiles = league.seasonOver
+  const hidden = new Set(hiddenPages(league.format));
+  const say = (text: string) => inFormat(text, league.format);
+  const tiles = (league.seasonOver
     ? TILES
-    : TILES.map((t) => (t.href === "/league" ? GAME_DAY_TILE : t));
+    : TILES.map((t) => (t.href === "/league" && !hidden.has(GAME_DAY_TILE.href) ? GAME_DAY_TILE : t))
+  ).filter((t) => !hidden.has(t.href));
   const directory = DIRECTORY.map((g) => ({
     ...g,
-    items: g.items.filter((i) => !i.inSeason || !league.seasonOver),
+    items: g.items.filter((i) => (!i.inSeason || !league.seasonOver) && !hidden.has(i.href)),
   }));
 
   return (
@@ -229,10 +257,10 @@ export default async function Page() {
         <section className="lp-ans-wrap">
           <h2>What it answers</h2>
           <div className="lp-ans">
-            {ANSWERS.map(([q, a, href, cta]) => (
+            {ANSWERS.filter(([, , href]) => !hidden.has(href)).map(([q, a, href, cta]) => (
               <div className="lp-ans-item" key={q}>
                 <h3>{q}</h3>
-                <p>{a}</p>
+                <p>{say(a)}</p>
                 <Link href={href}>{cta}</Link>
               </div>
             ))}
@@ -246,8 +274,8 @@ export default async function Page() {
               <div className="lp-step" key={head}>
                 <span className="lp-step-n mono">{i + 1}</span>
                 <h3>{head}</h3>
-                <p>{body}</p>
-                <span className="lp-step-tech mono">{tech}</span>
+                <p>{say(body)}</p>
+                <span className="lp-step-tech mono">{say(tech)}</span>
               </div>
             ))}
           </div>
@@ -262,7 +290,7 @@ export default async function Page() {
                 {g.items.map((i) => (
                   <Link href={i.href} key={i.href} className="lp-dir-item">
                     <span className="lp-dir-name">{i.name}</span>
-                    <span className="lp-dir-desc">{i.desc}</span>
+                    <span className="lp-dir-desc">{say(i.desc)}</span>
                   </Link>
                 ))}
               </div>

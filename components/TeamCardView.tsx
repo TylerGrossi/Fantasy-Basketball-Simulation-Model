@@ -82,7 +82,7 @@ const POINT_GROUPS: Array<{ title: string; cats: string[] }> = [
   { title: "Roster", cats: ["START", "BENCH", "GUARDS", "FORWARDS", "CENTERS"] },
 ];
 const POINT_LABEL: Record<string, string> = {
-  AVG: "Average Week", HIGH: "Best Week", LOW: "Worst Week", FPG: "Points per Game Played",
+  AVG: "Average Week", HIGH: "Best Week", LOW: "Worst Week", FPG: "Points per Game",
   START: "Starters FP/G", BENCH: "Bench FP/G", GUARDS: "Best Guards FP/G", FORWARDS: "Best Forwards FP/G", CENTERS: "Best Center FP/G",
 };
 export const POINT_ROWS = POINT_GROUPS.flatMap((g) => g.cats);
@@ -170,7 +170,7 @@ export default function TeamCardView({
     { label: "Title", value: pct(team.titleProb) },
     { label: "Adds", value: team.acquisitions == null ? "" : String(team.acquisitions) },
     { label: "Trades", value: team.trades == null ? "" : String(team.trades) },
-  ];
+  ].filter((f) => !roto || !["Power", "Power (Wk 0)", "All-play", "Playoffs"].includes(f.label));
 
   return (
     <div className="pd">

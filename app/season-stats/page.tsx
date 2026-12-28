@@ -68,7 +68,7 @@ export default async function Page() {
       {league.format?.kind === "points" ? (
         <SeasonPoints players={players} weights={league.format.weights ?? {}} oneGame={league.format.oneGame} />
       ) : (
-        <SeasonStatsView players={players} teamTotals={teamTotals} />
+        <SeasonStatsView players={players} teamTotals={teamTotals} categories={league.format ? league.categories : undefined} />
       )}
     </>
   );
