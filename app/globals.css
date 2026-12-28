@@ -9318,6 +9318,7 @@ th.fs-day { padding: 0.15rem 0.1rem; text-align: center; }
   cursor: pointer;
   transition: border-color 120ms ease-out, background-color 120ms ease-out;
 }
+.fs-dayb:has(> :only-child) { justify-content: center; }
 .fs-dayb:hover { border-color: var(--cobalt); }
 .fs-dayb:active { transform: scale(0.96); }
 .fs-dayb.on { background: var(--cobalt-soft); border-color: var(--cobalt); }

@@ -11,7 +11,8 @@ import { NextResponse } from "next/server";
  * them the route answers `{configured: false}` and the app behaves exactly as before.
  *
  * Single owner, no logins: the only keys accepted are `settings` and
- * `plan:<season>:<period>:<teamId>`, values are capped in size, and plans expire after
+ * `plan:<season>:<period>:<teamId>` (plus a Sleeper league id or format on the end when
+ * another league format is picked), values are capped in size, and plans expire after
  * 30 days so old weeks clean themselves up.
  */
 
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 const URL_ = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
 const TOKEN = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
-const KEY_OK = /^(settings|plan:\d{4}:\d{1,3}:\d{1,3})$/;
+const KEY_OK = /^(settings(:\d{6,24})?|plan:\d{4}:\d{1,3}:\d{1,4}(:[a-z0-9-]{1,40})?)$/;
 const MAX_BYTES = 64 * 1024;
 const PLAN_TTL = 60 * 60 * 24 * 30;
 

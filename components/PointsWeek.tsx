@@ -2,6 +2,7 @@
 
 import PlayerLink from "./PlayerLink";
 import { formatValue, type LeagueData, type PlayerRow } from "@/lib/league";
+import { playerStatus } from "@/lib/playerPool";
 import { BONUS_KEYS, FPTS, STAT_LABELS } from "@/lib/format";
 
 /**
@@ -75,35 +76,37 @@ export function LockTable({ league, players }: { league: LeagueData; players: Pl
         <thead>
           <tr>
             <th>Player</th>
-            <th>Tm</th>
-            <th className="num">Per game</th>
-            <th className="num">Games left</th>
-            <th className="num">Score now</th>
-            <th className="num" title="Expected counted score, waiting for the right game">Week worth</th>
+            <th>Call</th>
             <th className="num" title="Lock his next game at this score or better; below it, waiting is worth more">
               Lock at
             </th>
-            <th>Call</th>
+            <th className="num">Score now</th>
+            <th className="num" title="Expected counted score, waiting for the right game">Week worth</th>
+            <th className="num">Per game</th>
+            <th className="num">Games left</th>
+            <th>Tm</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((p) => {
             const w = p.week!;
+            const [code, sev] = playerStatus(p.status);
             const keep = w.starting && w.banked > 0 && w.banked >= w.exp;
             return (
               <tr key={p.name} className={w.starting ? undefined : "row-muted"}>
                 <td>
                   <PlayerLink name={p.name} />
+                  {code && <span className={`ws-st ${sev}`}> {code}</span>}
                 </td>
-                <td>{p.nbaTeam}</td>
-                <td className="num">{p.avg[f].toFixed(1)}</td>
-                <td className="num">{w.games}</td>
-                <td className="num">{w.banked ? w.banked.toFixed(1) : "—"}</td>
-                <td className="num">{w.exp.toFixed(1)}</td>
-                <td className="num">{!w.games ? "—" : w.games === 1 ? "last game" : w.lockAt.toFixed(1)}</td>
                 <td className={`bn-better ${w.starting ? "play" : "bench"}`}>
                   {!w.starting ? "Sit" : keep ? "Lock" : w.banked ? "Wait" : "Start"}
                 </td>
+                <td className="num">{!w.games ? "—" : w.games === 1 ? "last game" : w.lockAt.toFixed(1)}</td>
+                <td className="num">{w.banked ? w.banked.toFixed(1) : "—"}</td>
+                <td className="num">{w.exp.toFixed(1)}</td>
+                <td className="num">{p.avg[f].toFixed(1)}</td>
+                <td className="num">{w.games}</td>
+                <td>{p.nbaTeam}</td>
               </tr>
             );
           })}

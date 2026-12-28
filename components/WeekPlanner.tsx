@@ -77,6 +77,12 @@ function readStore(): Record<string, Stored> {
   }
 }
 
+/** This week's other plans (another team or league format); older weeks are let go. */
+const sameWeek = (key: string) => {
+  const week = key.split(":").slice(0, 2).join(":") + ":";
+  return Object.fromEntries(Object.entries(readStore()).filter(([k]) => k.startsWith(week)));
+};
+
 export default function WeekPlanner({
   league,
   matchup,
@@ -95,14 +101,15 @@ export default function WeekPlanner({
   );
 
   // ---- persisted plan, one per season / week / team ----
-  const storeKey = `${league.season}:${league.period}:${teamId}`;
+  // Another league format keeps its own plan.
+  const storeKey = `${league.season}:${league.period}:${teamId}${league.format ? `:${league.format.id.replace("sleeper:", "")}` : ""}`;
   const [state, setState] = useState<Stored>(DEFAULTS);
   useEffect(() => {
     setState({ ...DEFAULTS, ...readStore()[storeKey] });
   }, [storeKey]);
   const saveLocal = (next: Stored) => {
     try {
-      window.localStorage.setItem(KEY, JSON.stringify({ [storeKey]: next }));
+      window.localStorage.setItem(KEY, JSON.stringify({ ...sameWeek(storeKey), [storeKey]: next }));
     } catch {
       // Storage blocked — the plan still works for this visit.
     }

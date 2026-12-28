@@ -22,4 +22,7 @@ export function formatQuery(): string {
   return v ? `&fmt=${encodeURIComponent(v)}` : "";
 }
 
+/** The picked Sleeper league's id, or "": it has its own roster, so its own saved settings. */
+export const sleeperLeagueId = () => /^sleeper:(\d+)/.exec(formatCookie())?.[1] ?? "";
+
 export const isSleeper = () => formatCookie().startsWith("sleeper:");

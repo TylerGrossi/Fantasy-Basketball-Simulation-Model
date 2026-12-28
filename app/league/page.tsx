@@ -375,6 +375,7 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
   );
   const lead = rows[0];
   const points = league.format?.kind === "points";
+  const showTies = !points || rows.some((r) => r.ties > 0);
   const roto = league.format?.kind === "roto";
   // Games back in a category league: half the gap in (wins - losses), the usual formula.
   const gb = (w: number, l: number) =>
@@ -393,7 +394,7 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
               <>
             <th className="num">W</th>
             <th className="num">L</th>
-            {!points && <th className="num">T</th>}
+            {showTies && <th className="num">T</th>}
             {points && <th className="num" title="Points for">PF</th>}
             <th className="num">GB</th>
             <th className="num" title="Chance to make the playoffs, from the season simulation">
@@ -419,7 +420,7 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
                   <>
                 <td className="num">{r.wins}</td>
                 <td className="num">{r.losses}</td>
-                {!points && <td className="num">{r.ties}</td>}
+                {showTies && <td className="num">{r.ties}</td>}
                 {points && <td className="num">{Math.round(r.pointsFor ?? 0).toLocaleString("en-US")}</td>}
                 <td className="num">{back <= 0 ? "—" : back.toFixed(1).replace(/\.0$/, "")}</td>
                 <td className="num">{p == null ? "—" : `${Math.round(p)}%`}</td>
