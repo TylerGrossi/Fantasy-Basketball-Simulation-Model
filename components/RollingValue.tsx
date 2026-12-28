@@ -304,7 +304,7 @@ function Plot({ series, axis, points: fp }: { series: Point[]; axis: Axis; point
         className="rv-svg"
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label={`${ROLL}-game moving average of value across the season, currently ${last.v.toFixed(1)} after ${last.game} games`}
+        aria-label={`${ROLL}-game moving average of ${fp ? "fantasy points" : "value"} across the season, currently ${last.v.toFixed(1)} after ${last.game} games`}
       >
       {yTicks.map((t) => (
         <g key={t}>
@@ -319,7 +319,7 @@ function Plot({ series, axis, points: fp }: { series: Point[]; axis: Axis; point
           {/* Every other label, so six gridlines don't put six numbers down the side. */}
           {t % 20 === 0 && (
             <text className="rv-tick" x={PAD_L - 5} y={y(t) + 3} textAnchor="end">
-              {t > 0 ? `+${t}` : t}
+              {t > 0 && !fp ? `+${t}` : t}
             </text>
           )}
         </g>

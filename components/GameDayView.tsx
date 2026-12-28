@@ -951,7 +951,7 @@ function BoxTable({
                       aria-sort={on ? (active.desc ? "descending" : "ascending") : "none"}
                     >
                       <button type="button" className="th-sort" onClick={() => click(c)}>
-                        {points && c.key === "value" ? "Pts" : c.label}
+                        {points && c.key === "value" ? "FPTS" : c.label}
                         <span className={`sort-caret ${on ? "on" : ""}`} aria-hidden="true">
                           {on ? (active.desc ? "▾" : "▴") : "▾"}
                         </span>

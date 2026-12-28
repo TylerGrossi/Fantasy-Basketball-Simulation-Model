@@ -276,6 +276,15 @@ format branch must be `if (league.format)`.
   games left, and a game is locked when it beats what waiting is worth.
   Streamers and the Week Planner keep their grids there, but seat the week once
   (`seatWeek` in `lib/planner.ts`) and count points gained instead of starts.
+- **Pages are built per format, not relabelled** (owner, 2026-12-28: "a points league does not care
+  about categories"). A points league shows fantasy points: no category tables, shading or z-scores.
+  `value` stays points above replacement inside; print it with `shownValue()` / `valueText()`. The
+  points pages are `PointsRecap`, `PointsWeek`, `PointsScoring`, `SeasonPoints`, `GameSpread`; roto is
+  `lib/roto.ts` and `RotoRankings`. Other category formats show only the categories they score.
+- FPTS's `weekUncertainty` in `lib/formatLeague.ts` is set from finished weeks against the logged
+  pre-week forecasts. Measure again before changing it.
+- Sleeper's `game_mode` numbers are not documented. `oneGameWeeks()` in `lib/sleeper.ts` goes by the
+  finished weeks' scores first and `game_mode` only when there are none.
 - `/api/live` and `/api/gameday` are cached by URL, so the format goes in the URL as `fmt`.
 - `npm run check:formats` rebuilds the owner's league from scratch and must match the export.
   Run it after touching any of these files, `probability.ts`, `percentiles.ts` or `seasonOdds.ts`.

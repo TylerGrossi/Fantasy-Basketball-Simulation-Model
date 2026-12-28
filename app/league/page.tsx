@@ -398,7 +398,7 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
             <th className="num">L</th>
             {showTies && <th className="num">T</th>}
             {points && <th className="num" title="Points for">PF</th>}
-            <th className="num">GB</th>
+            {!(points && showTies) && <th className="num">GB</th>}
             <th className="num" title="Chance to make the playoffs, from the season simulation">
               Playoff
             </th>
@@ -424,7 +424,9 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
                 <td className="num">{r.losses}</td>
                 {showTies && <td className="num">{r.ties}</td>}
                 {points && <td className="num">{Math.round(r.pointsFor ?? 0).toLocaleString("en-US")}</td>}
-                <td className="num">{back <= 0 ? "—" : back.toFixed(1).replace(/\.0$/, "")}</td>
+                {!(points && showTies) && (
+                  <td className="num">{back <= 0 ? "—" : back.toFixed(1).replace(/\.0$/, "")}</td>
+                )}
                 <td className="num">{p == null ? "—" : `${Math.round(p)}%`}</td>
                   </>
                 )}
