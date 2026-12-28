@@ -1,3 +1,5 @@
+import { rotoTable } from "@/lib/roto";
+import PointsScoring from "@/components/PointsScoring";
 import SortableTable, { type SortCell, type SortCol, type SortRow } from "@/components/SortableTable";
 import TeamLink from "@/components/TeamLink";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
@@ -88,7 +90,10 @@ export default async function Page() {
   if (kind === "points") {
     standingCols.splice(3, 0, { key: "pf", label: "PF", num: true, title: "Points for" }, { key: "pa", label: "PA", num: true, title: "Points against" });
   }
-  if (kind === "roto") standingCols.splice(2, 4, { key: "roto", label: "Points", num: true });
+  if (kind === "roto") {
+    standingCols.splice(2, 4, { key: "roto", label: "Points", num: true }, ...league.categories.map((c) => ({ key: `r-${c}`, label: c, num: true })));
+  }
+  const roto = new Map(kind === "roto" ? rotoTable(league).teams.map((t) => [t.id, t.byCat]) : []);
 
   const standingRows: SortRow[] = standings.map((t) => ({
     id: t.teamId,
@@ -107,7 +112,14 @@ export default async function Page() {
             pa: { sort: t.pointsAgainst ?? 0, text: Math.round(t.pointsAgainst ?? 0).toLocaleString("en-US") },
           }
         : {}),
-      ...(kind === "roto" ? { roto: { sort: t.rotoPoints ?? 0, text: (t.rotoPoints ?? 0).toFixed(1) } } : {}),
+      ...(kind === "roto" ? {
+            roto: { sort: t.rotoPoints ?? 0, text: (t.rotoPoints ?? 0).toFixed(1) },
+            ...Object.fromEntries(league.categories.map((c) => {
+              const p = roto.get(t.teamId)?.[c] ?? 0;
+              return [`r-${c}`, { sort: p, text: Number.isInteger(p) ? String(p) : p.toFixed(1) }];
+            })),
+          }
+        : {}),
     },
   }));
 
@@ -202,7 +214,11 @@ export default async function Page() {
         className="sticky-2"
       />
 
-      <h2>{kind === "points" ? "Season Totals" : "Season Category Totals"}</h2>
+      {kind === "points" ? (
+        <PointsScoring league={league} meId={me.id} gp={gpByTeam} />
+      ) : (
+      <>
+      <h2>Season Category Totals</h2>
       {/* Opens on the standings rank, not on points: the table is read as "where does
           each team sit", and sorting by PTS answered a question nobody had asked yet. */}
       <SortableTable
@@ -212,6 +228,8 @@ export default async function Page() {
         defaultDesc={false}
         className="sticky-2 ls-cats"
       />
+      </>
+      )}
 
       {hasTxnCounter && (
         <>

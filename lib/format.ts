@@ -241,10 +241,37 @@ export function words(league: { format?: LeagueFormat }): Words {
     : { points: false, unit: "cats", expected: "Expected cats", cat: "Category", dp: 2 };
 }
 
+/**
+ * A points league reads a player by his fantasy points a game. The engine's `value` is that
+ * figure less a replacement player's, so this puts the replacement level back for display.
+ */
+export const isPoints = (f: LeagueFormat | undefined): boolean => f?.kind === "points";
+export const replacementPoints = (f: LeagueFormat | undefined): number =>
+  f?.replacement ? f.replacement.off + f.replacement.def + f.replacement.other : 0;
+export const shownValue = (f: LeagueFormat | undefined, value: number): number =>
+  isPoints(f) ? value + replacementPoints(f) : value;
+/** "31.4" in a points league, "+5.21" elsewhere. */
+export const valueText = (f: LeagueFormat | undefined, value: number, dp = 2): string =>
+  isPoints(f) ? shownValue(f, value).toFixed(1) : `${value >= 0 ? "+" : ""}${value.toFixed(dp)}`;
+export const valueLabel = (f: LeagueFormat | undefined): string => (isPoints(f) ? "FP/G" : "Value");
+
+/** A points league's box-score columns: the total, then only what scores. */
+export function boxColumns(weights: Record<string, number>): string[] {
+  const has = (...k: string[]) => k.some((x) => weights[x]);
+  return [
+    FPTS,
+    ...["PTS", "REB", "AST", "STL", "BLK"].filter((k) => has(k)),
+    ...(has("FGM", "FGA") ? ["FGM/FGA"] : []),
+    ...(has("3PM", "3PA") ? ["3PM/3PA"] : []),
+    ...(has("FTM", "FTA") ? ["FTM/FTA"] : []),
+    ...["TO", "DD", "TW"].filter((k) => has(k)),
+  ];
+}
+
 /** What a Value figure is measured in: standard deviations, or fantasy points. */
 export const valueNote = (f: LeagueFormat | undefined, categories: number): string =>
   f?.kind === "points"
-    ? "Fantasy points a game above a replacement-level player"
+    ? "Fantasy points per game"
     : `Value over all ${categories} league categories: standard deviations above a replacement-level player`;
 
 /** Pages that a format has nothing to say on. */

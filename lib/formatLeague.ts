@@ -74,7 +74,9 @@ export function withScoring(league: LeagueData, format: LeagueFormat, cv: number
     out.stats = [...league.stats, FPTS];
     out.variance = [...league.variance, cv];
     out.projectionError = league.projectionError ? [...league.projectionError, 0.08] : undefined;
-    out.weekUncertainty = league.weekUncertainty ? [...league.weekUncertainty, format.oneGame ? 0.05 : 0.13] : undefined;
+    // Finished weeks against their logged pre-week forecasts: a team's points miss by about 11%,
+    // and game-to-game swings already explain most of it (0.095). This is the rest.
+    out.weekUncertainty = league.weekUncertainty ? [...league.weekUncertainty, format.oneGame ? 0.05 : 0.07] : undefined;
     out.categoryCorrelation = undefined;
     out.weekCorrelation = undefined;
     return out;

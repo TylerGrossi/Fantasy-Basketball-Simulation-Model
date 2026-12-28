@@ -271,7 +271,7 @@ function oneGameWeeks(meta: SeasonMeta, players: SeasonPlayer[], ws: number[]) {
   return { moments: { mu, var: v.map((x, i) => x + wk[i]), wk }, games };
 }
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -282,7 +282,7 @@ function rng(seed: number) {
   };
 }
 const hash = (a: number, b: number) => (Math.imul(a, 0x9e3779b1) ^ Math.imul(b + 0x7f4a7c15, 0x85ebca77)) >>> 0;
-function gaussFrom(rand: () => number) {
+export function gaussFrom(rand: () => number) {
   let u = 0;
   while (!u) u = rand();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand());

@@ -1,3 +1,4 @@
+import { HighsAndLows, PointsMatchups } from "@/components/PointsRecap";
 import WeekSelect from "@/components/WeekSelect";
 import { headshotUrl } from "@/lib/playerPool";
 import PlayerLink from "@/components/PlayerLink";
@@ -84,6 +85,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   const allPlay = [...r.teams].sort((a, b) => b.row.beat - a.row.beat || b.row.allPlayPct - a.row.allPlayPct);
   // Values carry a sign; fantasy points do not (lib/format.ts).
   const points = league.format?.kind === "points";
+  const roto = league.format?.kind === "roto";
   const signed = (x: number, d = 1) => (points ? x.toFixed(d) : `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(d)}`);
 
   return (
@@ -122,12 +124,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
         <Tile label="Best game" value={best[0] ? signed(best[0].gs) : "—"} sub={best[0] ? `${best[0].name} · ${dayLabel(best[0].date)}` : undefined} />
       </div>
 
-      <h2>Matchups</h2>
-      <div className="wr-matchups">
+      {!roto && <h2>Matchups</h2>}
+      {points && <PointsMatchups league={league} r={r} teamName={teamName} me={me.id} />}
+      {!points && !roto && <div className="wr-matchups">
         {r.matchups.map((m) => (
           <MatchupCard key={m.homeId} league={league} m={m} teamName={teamName} me={me.id} />
         ))}
-      </div>
+      </div>}
 
       <h2>Fantasy Team of the Week</h2>
       <TeamOfWeek plus={points ? "" : "+"} seats={teamOfTheWeek(league, r.players)} teamName={teamName} me={me.id} />
@@ -172,12 +175,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
         </section>
 
         <section>
-          <h2>{points ? "Stat leaders" : "Category leaders"}</h2>
+          <h2>{points ? "Highs and lows" : "Category leaders"}</h2>
+          {points ? (
+            <HighsAndLows league={league} r={r} teamName={teamName} me={me.id} />
+          ) : (
           <div className="table-scroll">
             <table className="sheet">
               <thead>
                 <tr>
-                  <th>{points ? "Stat" : "Cat"}</th>
+                  <th>Cat</th>
                   <th>Best</th>
                   <th className="num" />
                   <th>Worst</th>
@@ -197,11 +203,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
               </tbody>
             </table>
           </div>
+          )}
         </section>
       </div>
 
       <h2>Top players</h2>
-      <PlayerTable rows={ranked.slice(0, TOP)} teamName={teamName} me={me.id} />
+      <PlayerTable points={points} rows={ranked.slice(0, TOP)} teamName={teamName} me={me.id} />
 
       <div className="wr-grid">
         <section>
@@ -226,13 +233,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
                 <th>Player</th>
                 <th className="wr-hide-sm">Team</th>
                 <th>Date</th>
+                {points && <th className="num">FPTS</th>}
                 {SHOWN.map((s) => (
                   <th className="num wr-hide-sm" key={s}>
                     {s}
                   </th>
                 ))}
                 <th className="num wr-hide-sm">FG</th>
-                <th className="num">{points ? "Pts" : "GS"}</th>
+                {!points && <th className="num">GS</th>}
               </tr>
             </thead>
             <tbody>
@@ -244,6 +252,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
                   </td>
                   <td className="wr-hide-sm">{teamName(g.teamId)}</td>
                   <td>{dayLabel(g.date)}</td>
+                  {points && <td className="num wr-strong">{signed(g.gs)}</td>}
                   {SHOWN.map((s) => (
                     <td className="num wr-hide-sm" key={s}>
                       {g.line[s] ?? 0}
@@ -252,7 +261,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
                   <td className="num wr-hide-sm">
                     {g.line.FGM ?? 0}-{g.line.FGA ?? 0}
                   </td>
-                  <td className="num wr-strong">{signed(g.gs)}</td>
+                  {!points && <td className="num wr-strong">{signed(g.gs)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -337,7 +346,7 @@ function TeamOfWeek({ seats, teamName, me, plus }: { plus: string; seats: TeamOf
             <th>Slot</th>
             <th>Player</th>
             <th>Team</th>
-            <th className="num">Value</th>
+            <th className="num">{plus ? "Value" : "FPTS"}</th>
           </tr>
         </thead>
         <tbody>
@@ -457,7 +466,7 @@ function MatchupCard({
   );
 }
 
-function PlayerTable({ rows, teamName, me }: { rows: RecapPlayer[]; teamName: (id: number) => string; me: number }) {
+function PlayerTable({ rows, teamName, me, points }: { points: boolean; rows: RecapPlayer[]; teamName: (id: number) => string; me: number }) {
   if (!rows.length) return <p className="caption">No player lines for this week in the export.</p>;
   return (
     <div className="table-scroll">
@@ -468,14 +477,16 @@ function PlayerTable({ rows, teamName, me }: { rows: RecapPlayer[]; teamName: (i
             <th>Player</th>
             <th className="wr-hide-sm">Team</th>
             <th className="num">GP</th>
+            {points && <th className="num">FPTS</th>}
+            {points && <th className="num">FP/G</th>}
             {SHOWN.map((s) => (
               <th className="num wr-hide-sm" key={s}>
                 {s}
               </th>
             ))}
-            <th className="num">Total</th>
-            <th className="num wr-hide-sm">Per game</th>
-            <th className="num">Season</th>
+            {!points && <th className="num">Total</th>}
+            {!points && <th className="num wr-hide-sm">Per game</th>}
+            <th className="num">{points ? "Season FP/G" : "Season"}</th>
           </tr>
         </thead>
         <tbody>
@@ -487,13 +498,15 @@ function PlayerTable({ rows, teamName, me }: { rows: RecapPlayer[]; teamName: (i
               </td>
               <td className="wr-hide-sm">{teamName(p.teamId)}</td>
               <td className="num">{p.gp}</td>
+              {points && <td className="num wr-strong">{one(p.week * p.gp)}</td>}
+              {points && <td className="num">{one(p.week)}</td>}
               {SHOWN.map((s) => (
                 <td className="num wr-hide-sm" key={s}>
                   {one(p.perGame[s] ?? 0)}
                 </td>
               ))}
-              <td className="num wr-strong">{one(p.week * p.gp)}</td>
-              <td className="num wr-hide-sm">{one(p.week)}</td>
+              {!points && <td className="num wr-strong">{one(p.week * p.gp)}</td>}
+              {!points && <td className="num wr-hide-sm">{one(p.week)}</td>}
               <td className="num">{p.season == null ? "—" : one(p.season)}</td>
             </tr>
           ))}

@@ -1,5 +1,6 @@
 "use client";
 
+import { poolPoints, rosterStrength, shownPoolText } from "@/lib/playerPool";
 import { useMemo, useState } from "react";
 import type { LeagueData, PoolPlayer, Team } from "@/lib/league";
 import {
@@ -112,7 +113,7 @@ export default function LeagueRostersView({
         return {
           team: t,
           players,
-          total: players.reduce((a, p) => a + (p[col] ?? 0), 0),
+          total: rosterStrength(players, layout.filter((s) => s !== "Bench" && s !== "IR"), col),
         };
       })
       .sort((a, b) => b.total - a.total)
@@ -167,7 +168,7 @@ export default function LeagueRostersView({
             </select>
           </div>
           <div className="ms lr-f-basis">
-            <div className="ms-label">Value</div>
+            <div className="ms-label">{poolPoints(pool) ? "FP/G" : "Value"}</div>
             <select
               className="field field-select"
               value={basis}
@@ -247,6 +248,7 @@ function RosterCard({
   const losses = record?.losses ?? team.losses;
   const ties = record?.ties ?? team.ties;
   const rows = fillSlots(players, layout);
+  const points = poolPoints(players);
 
   return (
     <section className="lr-card">
@@ -259,7 +261,7 @@ function RosterCard({
           {ties ? `-${ties}` : ""})
         </span>
         <span className="lr-total mono">
-          {total >= 0 ? "+" : ""}
+          {!points && total >= 0 ? "+" : ""}
           {total.toFixed(1)}
         </span>
       </header>
@@ -270,7 +272,7 @@ function RosterCard({
               <th className="lr-slot-h">Slot</th>
               <th>Player</th>
               <th className="lr-acq-h">Acq</th>
-              <th className="num">Value</th>
+              <th className="num">{points ? "FP/G" : "Value"}</th>
             </tr>
           </thead>
           <tbody>
@@ -301,9 +303,7 @@ function RosterCard({
                 </td>
                 <td className="lr-acq">{player?.acquisitionType || ""}</td>
                 <td className="num">
-                  {player
-                    ? `${(player[valueCol] ?? 0) >= 0 ? "+" : ""}${(player[valueCol] ?? 0).toFixed(1)}`
-                    : ""}
+                  {player ? shownPoolText(player, valueCol) : ""}
                 </td>
               </tr>
             ))}

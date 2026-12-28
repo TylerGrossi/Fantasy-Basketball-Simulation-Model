@@ -1,9 +1,9 @@
 "use client";
 
 import PlayerLink from "./PlayerLink";
-import { formatValue, type LeagueData, type PlayerRow } from "@/lib/league";
+import type { LeagueData, PlayerRow } from "@/lib/league";
 import { playerStatus } from "@/lib/playerPool";
-import { BONUS_KEYS, FPTS, STAT_LABELS } from "@/lib/format";
+import { FPTS } from "@/lib/format";
 
 /**
  * The detail under the odds in a points league (lib/format.ts), in place of the category
@@ -11,54 +11,49 @@ import { BONUS_KEYS, FPTS, STAT_LABELS } from "@/lib/format";
  * start and the score to lock each player at (lib/oneGame.ts).
  */
 
-const signed = (v: number, dp = 1) => `${v >= 0 ? "+" : ""}${v.toFixed(dp)}`;
-const perUnit = (w: number) => (Number.isInteger(w) ? String(w) : String(Math.round(w * 100) / 100));
 
-export function PointsTable({ league, you, opp }: { league: LeagueData; you: number[]; opp: number[] }) {
-  const w = league.format?.weights ?? {};
-  const total = league.stats.indexOf(FPTS);
-  const scored = [...league.categories, ...BONUS_KEYS].filter(
-    (s, i, all) => s !== FPTS && w[s] && league.stats.includes(s) && all.indexOf(s) === i
-  );
-  const rows = scored.map((s) => {
-    const i = league.stats.indexOf(s);
-    return { s, a: you[i], b: opp[i], pa: you[i] * w[s], pb: opp[i] * w[s] };
-  });
-  // Scoring events with no stat column (triple-doubles, 40-point games).
-  const rest = [you[total] - rows.reduce((t, r) => t + r.pa, 0), opp[total] - rows.reduce((t, r) => t + r.pb, 0)];
-  const row = (key: string, label: string, each: string, a: string, b: string, pa: number, pb: number) => (
-    <tr key={key} className={key === FPTS ? "rc-totals" : undefined}>
-      <td>{label}</td>
-      <td className="num">{each}</td>
-      <td className="num">{a}</td>
-      <td className="num">{b}</td>
-      <td className="num">{pa.toFixed(1)}</td>
-      <td className="num">{pb.toFixed(1)}</td>
-      <td className="num" style={{ color: pa >= pb ? "var(--good)" : "var(--bad)" }}>{signed(pa - pb)}</td>
-    </tr>
-  );
+/** Both rosters' points still to come, player by player. */
+export function PlayerProjections({
+  league, you, opp, youName, oppName,
+}: { league: LeagueData; you: PlayerRow[]; opp: PlayerRow[]; youName: string; oppName: string }) {
+  const f = league.stats.indexOf(FPTS);
+  const side = (name: string, players: PlayerRow[]) => {
+    const rows = players.filter((p) => p.gamesLeft > 0).sort((a, b) => b.gamesLeft * b.avg[f] - a.gamesLeft * a.avg[f]);
+    return (
+      <div className="table-scroll" key={name}>
+        <table className="sheet">
+          <thead>
+            <tr>
+              <th>{name}</th>
+              <th className="num">FP/G</th>
+              <th className="num">Games left</th>
+              <th className="num">Projected</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p) => {
+              const [code, sev] = playerStatus(p.status);
+              return (
+                <tr key={p.name}>
+                  <td>
+                    <PlayerLink name={p.name} />
+                    {code && <span className={`ws-st ${sev}`}> {code}</span>}
+                  </td>
+                  <td className="num">{p.avg[f].toFixed(1)}</td>
+                  <td className="num">{Math.round(p.gamesLeft * 10) / 10}</td>
+                  <td className="num">{(p.gamesLeft * p.avg[f]).toFixed(1)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
   return (
-    <div className="table-scroll">
-      <table className="sheet">
-        <thead>
-          <tr>
-            <th>Stat</th>
-            <th className="num">Points each</th>
-            <th className="num">Your proj</th>
-            <th className="num">Opp proj</th>
-            <th className="num">Your points</th>
-            <th className="num">Opp points</th>
-            <th className="num">Edge</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) =>
-            row(r.s, STAT_LABELS[r.s] ?? r.s, perUnit(w[r.s]), formatValue(r.s, r.a), formatValue(r.s, r.b), r.pa, r.pb)
-          )}
-          {Math.max(...rest.map(Math.abs)) >= 0.05 && row("rest", "Bonuses", "", "", "", rest[0], rest[1])}
-          {row(FPTS, "Total", "", "", "", you[total], opp[total])}
-        </tbody>
-      </table>
+    <div className="pp-two">
+      {side(youName, you)}
+      {side(oppName, opp)}
     </div>
   );
 }

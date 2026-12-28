@@ -1,5 +1,6 @@
 "use client";
 
+import { pointsColumns } from "@/lib/format";
 import { useMemo, useState } from "react";
 import type { LeagueData, PoolPlayer } from "@/lib/league";
 import type { ArchivedPool } from "@/lib/loadLeague";
@@ -18,6 +19,8 @@ import {
   playerStatus,
   seasonLabel,
   thisSeasonOnly,
+  poolPoints,
+  shownPool,
 } from "@/lib/playerPool";
 
 /**
@@ -55,12 +58,24 @@ const COLS: SortCol[] = [
   { key: "tp", label: "3P%", num: true },
 ];
 
+/** A points league: fantasy points a game, then the stats that score. */
+const pointsCols = (weights: Record<string, number>): SortCol[] => {
+  const stats = pointsColumns(weights, ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "DD"]).slice(1);
+  return [
+    ...COLS.slice(0, 6),
+    { key: "value", label: "FP/G", num: true, leader: true },
+    ...COLS.filter((c) => ["v30", "v15", "t30", "t15"].includes(c.key)),
+    ...stats.map((key) => ({ key, label: key, num: true, leader: (weights[key] ?? 0) > 0 })),
+  ];
+};
+
 const signed = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
 const tone = (v: number) => (v > 0 ? "var(--good)" : v < 0 ? "var(--bad)" : undefined);
 const score = (v: number | undefined) => {
   const n = Number(v ?? 0);
   return { sort: n, text: signed(n), color: tone(n) };
 };
+const points = (v: number) => ({ sort: v, text: v.toFixed(1) });
 const perGame = (v: number) => ({ sort: v, text: v.toFixed(1) });
 const pctCell = (v: number) => ({ sort: v, text: (v * 100).toFixed(1) });
 
@@ -79,6 +94,7 @@ export default function PlayerValueView({
    */
   const [season, setSeason] = useState(league.season);
   const current = season === league.season;
+  const weights = league.format?.kind === "points" ? (league.format.weights ?? {}) : null;
   const pool = useMemo(() => {
     if (!current) return archives.find((a) => a.season === season)?.pool ?? [];
     return (league.seasonData.playerPool ?? [])
@@ -201,7 +217,7 @@ export default function PlayerValueView({
           </select>
         </div>
         <div className="ms pv-f-basis">
-          <div className="ms-label">Value basis</div>
+          <div className="ms-label">{league.format?.kind === "points" ? "FP/G basis" : "Value basis"}</div>
           <select
             className="field field-select"
             value={basis}
@@ -247,7 +263,7 @@ export default function PlayerValueView({
         // value sort rather than keeping a column sort over the old numbers.
         <SortableTable
           key={`${season}-${basis}`}
-          cols={COLS}
+          cols={weights ? pointsCols(weights) : COLS}
           rows={rows}
           defaultKey="rank"
           defaultDesc={false}
@@ -298,6 +314,7 @@ function playerRow(p: PoolPlayer, rank: number, basis: ValueBasis): SortRow {
   const ft = ratio("FTM", "FTA", p.ftPct);
   const tp = ratio("3PM", "3PA", p.tpPct);
   const isFa = p.owner === "FA";
+  const fp = poolPoints([p]);
   const [code] = playerStatus(p.status);
 
   const cells: SortRow["cells"] = {
@@ -320,9 +337,9 @@ function playerRow(p: PoolPlayer, rank: number, basis: ValueBasis): SortRow {
       node: isFa ? <span className="pv-fa">FA</span> : undefined,
     },
     gp: { sort: gpFor(p, basis), text: String(gpFor(p, basis)) },
-    value: score(p.value),
-    v30: score(p.recent),
-    v15: score(p.recent15),
+    value: fp ? points(shownPool(p)) : score(p.value),
+    v30: fp ? points(shownPool(p, "recent")) : score(p.recent),
+    v15: fp ? points(shownPool(p, "recent15")) : score(p.recent15),
     t30: score(p.trend),
     t15: score(p.trend15),
     STOCKS: perGame(stat("STL") + stat("BLK")),

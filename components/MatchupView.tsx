@@ -20,7 +20,7 @@ import WinProbabilityGauge from "./WinProbabilityGauge";
 import WinProbChart from "./WinProbChart";
 import CategoryAnalysis from "./CategoryAnalysis";
 import ScoreDistribution, { MarginDistribution } from "./ScoreDistribution";
-import { LockTable, PointsTable } from "./PointsWeek";
+import { LockTable, PlayerProjections } from "./PointsWeek";
 import { words } from "@/lib/format";
 import { pointsIndex } from "@/lib/probability";
 import { boardScore } from "./BoxScoreSheet";
@@ -204,11 +204,11 @@ export default function MatchupView({
 
       {t.points ? (
         <>
-          <h2 id="projections">{oneGame ? "Who to start and lock" : "Where the points come from"}</h2>
+          <h2 id="projections">{oneGame ? "Who to start and lock" : "Projected points by player"}</h2>
           {oneGame ? (
             <LockTable league={league} players={you.players} />
           ) : (
-            <PointsTable league={league} you={youMoments.mu} opp={oppMoments.mu} />
+            <PlayerProjections league={league} you={you.players} opp={opp.players} youName={youName} oppName={oppName} />
           )}
         </>
       ) : (
@@ -334,8 +334,8 @@ function Recap({
         />
       )}
 
-      <h2>Final totals</h2>
-      <div className="table-scroll">
+      {!pts && <h2>Final totals</h2>}
+      {!pts && <div className="table-scroll">
         <table className="sheet">
           <thead>
             <tr>
@@ -370,7 +370,7 @@ function Recap({
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </>
   );
 }

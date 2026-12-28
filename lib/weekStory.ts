@@ -25,6 +25,7 @@ import type { BoxLine, GameLogs } from "./loadLeague";
 import { dayRange } from "./dates";
 import { forecastFor, type PreWeekLog } from "./predictions";
 import { makeGameValuer, makeValuer } from "./percentiles";
+import { fantasyPoints } from "./format";
 
 export interface RaceDay {
   date: string;
@@ -115,6 +116,8 @@ export interface SideDetail {
   heat: Record<string, Record<string, number>>;
   /** player -> his week against his season (players with STORY_MIN_GP+ games). */
   vsSeason: Record<string, PlayerWeek>;
+  /** Points leagues: each player's fantasy points in the week, most first. */
+  scored?: Array<{ name: string; gp: number; pts: number }>;
 }
 
 export interface WeekStoryData {
@@ -323,7 +326,7 @@ export function buildWeekStory(args: {
   const logIdx = logs ? logs.stats : league.stats;
   const side = (id: number, lines: BoxLine[]) => {
     const played = lines.filter((l) => l.v);
-    const ptsAt = box ? box.stats.indexOf("PTS") : -1;
+    const ptsAt = box ? box.stats.indexOf(points ? "FPTS" : "PTS") : -1;
     const players = [...played]
       .sort((a, b) => (b.v![ptsAt] ?? 0) - (a.v![ptsAt] ?? 0))
       .map((l) => l.name);
@@ -351,7 +354,15 @@ export function buildWeekStory(args: {
       const zs = shade(seasonLine);
       const k = Math.sqrt(l.gp);
       const row: Record<string, number> = {};
-      for (const [col, cat] of HEAT_COLS) row[col] = ((zw[cat] ?? 0) - (zs[cat] ?? 0)) * k;
+      if (points) {
+        // Only the points are scored, so only they are shaded: against his own average.
+        const w = league.format?.weights ?? {};
+        const avg = fantasyPoints(w, seasonLine);
+        const cv = league.format?.cv ?? 0.4;
+        if (avg > 0) row.FPTS = ((fantasyPoints(w, perGame) - avg) / (avg * cv)) * k;
+      } else {
+        for (const [col, cat] of HEAT_COLS) row[col] = ((zw[cat] ?? 0) - (zs[cat] ?? 0)) * k;
+      }
       heat[l.name] = row;
       if (l.gp >= STORY_MIN_GP && typeof p.value === "number") {
         const w = value(perGame);
@@ -359,7 +370,10 @@ export function buildWeekStory(args: {
       }
     }
     const vsSeason = Object.fromEntries(weeks.map((w) => [w.name, w]));
-    return { detail: { players, days, heat, vsSeason }, weeks };
+    const scored = points
+      ? played.map((l) => ({ name: l.name, gp: l.gp, pts: l.v![ptsAt] ?? 0 })).sort((a, b) => b.pts - a.pts)
+      : undefined;
+    return { detail: { players, days, heat, vsSeason, ...(scored ? { scored } : {}) }, weeks };
   };
   const fs = side(focusId, box?.focus ?? []);
   const os = side(oppId, box?.opp ?? []);

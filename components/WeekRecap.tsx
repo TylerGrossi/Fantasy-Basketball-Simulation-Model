@@ -1,3 +1,4 @@
+import { boxColumns } from "@/lib/format";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { AcquisitionLine, CategorySheet, PlayerBoxTable, boardScore, tally } from "./BoxScoreSheet";
@@ -196,6 +197,7 @@ export function buildWeekRecap({
     </>
   );
 
+  const columns = league.format?.kind === "points" ? boxColumns(league.format.weights ?? {}) : undefined;
   const lines = (id: number) => box?.periods[String(period)]?.[String(id)] ?? [];
 
   return {
@@ -210,6 +212,7 @@ export function buildWeekRecap({
             title={`${name(teamId)} box score`}
             stats={box?.stats ?? league.stats}
             lines={lines(teamId)}
+            columns={columns}
             heat={story.focus.heat}
           />
         }
@@ -232,6 +235,7 @@ export function buildWeekRecap({
             title={`${name(oppId)} box score`}
             stats={box?.stats ?? league.stats}
             lines={lines(oppId)}
+            columns={columns}
             heat={story.opp.heat}
           />
         }

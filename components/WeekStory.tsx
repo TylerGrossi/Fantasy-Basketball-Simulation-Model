@@ -68,19 +68,26 @@ export default function WeekStory({
             </div>
           )}
         </div>
+        {points ? (
+          <div className="wst-card">
+            <h3 className="wst-h wst-h-solo">Points by player</h3>
+            <PlayerPoints data={data} focus={focus} opp={opp} />
+          </div>
+        ) : (
         <div className="wst-card">
-          <h3 className="wst-h">{points ? "Stat margins" : "Category margins"}</h3>
+          <h3 className="wst-h">Category margins</h3>
           <p className="wst-sub">
             Final margin in typical weekly spreads (1 = one standard deviation of team-weeks
-            in that {points ? "stat" : "category"}). Short bars were close.
+            in that category). Short bars were close.
           </p>
           <Margins margins={data.margins} focus={focus} opp={opp} showPre={!!data.forecast} />
         </div>
+        )}
       </div>
 
-      {hasDays && (
+      {hasDays && !points && (
         <div className="wst-card">
-          <h3 className="wst-h wst-h-solo">{points ? "Stat race" : "Category race"}</h3>
+          <h3 className="wst-h wst-h-solo">Category race</h3>
           <RaceGrid race={data.race} focus={focus} opp={opp} />
         </div>
       )}
@@ -105,6 +112,32 @@ export default function WeekStory({
       )}
 
     </section>
+  );
+}
+
+/** A points league: who scored the points, both teams on one scale. */
+function PlayerPoints({ data, focus, opp }: { data: WeekStoryData; focus: Side; opp: Side }) {
+  const sides = [
+    { side: focus, rows: data.focus.scored ?? [], cls: "wst-f" },
+    { side: opp, rows: data.opp.scored ?? [], cls: "wst-o" },
+  ];
+  const top = Math.max(1, ...sides.flatMap((s) => s.rows.map((r) => r.pts)));
+  return (
+    <div className="pp">
+      {sides.map(({ side, rows, cls }) => (
+        <div key={side.name}>
+          {rows.slice(0, 12).map((r) => (
+            <div className="pp-row" key={r.name} title={`${r.name}: ${r.pts.toFixed(1)} in ${r.gp} games`}>
+              <span className="pp-name">{r.name}</span>
+              <span className="pp-track">
+                <span className={`pp-bar ${cls}`} style={{ width: `${Math.max(0, (r.pts / top) * 100).toFixed(1)}%` }} />
+              </span>
+              <span className="pp-v mono">{r.pts.toFixed(0)}</span>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 }
 

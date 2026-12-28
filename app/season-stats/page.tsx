@@ -1,3 +1,4 @@
+import SeasonPoints from "@/components/SeasonPoints";
 import SeasonStatsView, { type SeasonPlayer } from "@/components/SeasonStatsView";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
 import { makeValuer } from "@/lib/percentiles";
@@ -48,6 +49,7 @@ export default async function Page() {
       const v = valuer(Object.fromEntries(STATS.map((s) => [s, stats[s] / p.gp])));
       value = v.off + v.def + v.other;
     }
+    if (league.format?.kind === "points") stats.FPTS = Number((p as unknown as Record<string, number>).FPTS ?? 0);
     return { name: p.name, gp: p.gp, stats, value };
   });
 
@@ -63,7 +65,11 @@ export default async function Page() {
       <h1>Season Stats</h1>
 
       <h2>Player contributions</h2>
-      <SeasonStatsView players={players} teamTotals={teamTotals} />
+      {league.format?.kind === "points" ? (
+        <SeasonPoints players={players} weights={league.format.weights ?? {}} />
+      ) : (
+        <SeasonStatsView players={players} teamTotals={teamTotals} />
+      )}
     </>
   );
 }

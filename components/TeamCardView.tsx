@@ -47,7 +47,7 @@ const BASIS_LABEL: Record<Basis, string> = {
 const VALUE_KEYS = ["VALUE", "OFF", "DEF", "OTHER"];
 
 const GROUPS: Array<{ title: string; cats: string[] }> = [
-  { title: "Scoring", cats: ["FPTS", "PTS", "3PM", "DD", "TW"] },
+  { title: "Scoring", cats: ["PTS", "3PM", "DD", "TW"] },
   { title: "Shooting", cats: ["FGM", "FGA", "FG%", "FT%", "3PA", "3P%"] },
   { title: "Defense & Playmaking", cats: ["REB", "AST", "STL", "BLK", "TO"] },
 ];
@@ -57,7 +57,6 @@ const LABEL: Record<string, string> = {
   OFF: "Offensive Value",
   DEF: "Defensive Value",
   OTHER: "Other Value",
-  FPTS: "Fantasy Points",
   FTM: "Free Throws Made",
   FTA: "Free Throw Attempts",
   PTS: "Points",
@@ -77,6 +76,17 @@ const LABEL: Record<string, string> = {
   TW: "Team Wins",
 };
 
+/** A points league ranks teams on what they score, not on fifteen stats. */
+const POINT_GROUPS: Array<{ title: string; cats: string[] }> = [
+  { title: "Weeks", cats: ["AVG", "HIGH", "LOW", "FPG"] },
+  { title: "Roster", cats: ["START", "BENCH", "GUARDS", "FORWARDS", "CENTERS"] },
+];
+const POINT_LABEL: Record<string, string> = {
+  AVG: "Average Week", HIGH: "Best Week", LOW: "Worst Week", FPG: "Points per Game Played",
+  START: "Starters FP/G", BENCH: "Bench FP/G", GUARDS: "Best Guards FP/G", FORWARDS: "Best Forwards FP/G", CENTERS: "Best Center FP/G",
+};
+export const POINT_ROWS = POINT_GROUPS.flatMap((g) => g.cats);
+
 interface CatRank {
   cat: string;
   value: number | null;
@@ -95,6 +105,7 @@ export default function TeamCardView({
   initialId,
   defaultBasis,
   allPlayReady,
+  points = false,
 }: {
   teams: TeamCardData[];
   categories: string[];
@@ -104,6 +115,8 @@ export default function TeamCardView({
   defaultBasis: Basis;
   /** Week 1 is final, so the all-play numbers mean something. */
   allPlayReady: boolean;
+  /** A points league: its own rows (POINT_GROUPS), one basis. */
+  points?: boolean;
 }) {
   const [id, setId] = useState(initialId);
   const [basis, setBasis] = useState<Basis>(defaultBasis);
@@ -123,7 +136,7 @@ export default function TeamCardView({
     [teams, team, basis]
   );
   const byCat = new Map([...valueRanks, ...ranks].map((r) => [r.cat, r]));
-  const grouped = [
+  const grouped = points ? POINT_GROUPS.map((g) => ({ ...g, cats: g.cats.filter((k) => team?.season[k] != null) })).filter((g) => g.cats.length) : [
     { title: "Value", cats: VALUE_KEYS.filter((k) => team?.[basis][k] != null) },
     ...GROUPS.map((g) => ({ ...g, cats: g.cats.filter((c) => categories.includes(c)) })),
     {
@@ -208,7 +221,7 @@ export default function TeamCardView({
                   <th className="tc-slot">Slot</th>
                   <th className="tc-player">Player</th>
                   <th>NBA</th>
-                  <th className="pd-wt-val">Val</th>
+                  <th className="pd-wt-val">{points ? "FP/G" : "Val"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -230,7 +243,7 @@ export default function TeamCardView({
                       </th>
                       <td>{p.nbaTeam}</td>
                       <td className="pd-wt-val">
-                        {p.value >= 0 ? "+" : ""}
+                        {!points && p.value >= 0 ? "+" : ""}
                         {p.value.toFixed(1)}
                       </td>
                     </tr>
@@ -244,7 +257,7 @@ export default function TeamCardView({
         <section className="pd-rank">
           <div className="pd-rank-head">
             <h2 className="pd-rank-h">
-              <select
+              {!points && <select
                 className="pd-rank-sel"
                 value={basis}
                 onChange={(e) => setBasis(e.target.value as Basis)}
@@ -255,9 +268,9 @@ export default function TeamCardView({
                     {BASIS_LABEL[b]}
                   </option>
                 ))}
-              </select>{" "}
+              </select>}{" "}
               <span className="pd-rank-full">
-                {categories.includes("FPTS") ? "League Rankings" : "League Category Rankings"}
+                {points ? "League Rankings" : "League Category Rankings"}
               </span>
               <span className="pd-rank-short">Rankings</span>
             </h2>
@@ -315,7 +328,7 @@ function rankCategories(
  * cobalt below, deeper the further from it.
  */
 function CategoryBar({ r, lower, basis }: { r: CatRank; lower: boolean; basis: Basis }) {
-  const label = LABEL[r.cat] ?? r.cat;
+  const label = LABEL[r.cat] ?? POINT_LABEL[r.cat] ?? r.cat;
   const text = formatCat(r.cat, r.value, basis);
 
   if (r.percentile == null || r.rank == null) {
@@ -361,6 +374,7 @@ function CategoryBar({ r, lower, basis }: { r: CatRank; lower: boolean; basis: B
 function formatCat(cat: string, v: number | null, basis: Basis): string {
   if (v == null) return "—";
   if (VALUE_KEYS.includes(cat)) return `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
+  if (POINT_LABEL[cat]) return v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   if (cat.endsWith("%")) return `${(v * 100).toFixed(1)}%`;
   return basis === "season" ? Math.round(v).toLocaleString() : v.toFixed(1);
 }

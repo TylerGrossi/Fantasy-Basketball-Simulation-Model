@@ -67,10 +67,9 @@ export function CategorySheet({
   const you = tally(league, youVec, oppVec);
   const opp = { win: you.loss, loss: you.win, tie: you.tie };
   const lower = new Set(league.lowerIsBetter);
-  // A points league's first column IS the score, so it needs no Score column at the end.
   const points = league.format?.kind === "points";
-  // A Sleeper league reports only the totals, which the board above already shows.
-  if (points && league.categories.length === 1) return null;
+  // A points week has one number a side, and the board above is it.
+  if (points) return null;
   return (
     <>
       <div className="table-scroll cs-horiz">
@@ -83,7 +82,7 @@ export function CategorySheet({
                   {c}
                 </th>
               ))}
-              {!points && <th className="num">Score</th>}
+              <th className="num">Score</th>
             </tr>
           </thead>
           <tbody>
@@ -92,7 +91,7 @@ export function CategorySheet({
               team={youName}
               vec={youVec}
               other={oppVec}
-              score={points ? null : `${you.win}-${you.loss}-${you.tie}`}
+              score={`${you.win}-${you.loss}-${you.tie}`}
               won={you.win > you.loss}
             />
             <CategoryRow
@@ -100,7 +99,7 @@ export function CategorySheet({
               team={oppName}
               vec={oppVec}
               other={youVec}
-              score={points ? null : `${opp.win}-${opp.loss}-${opp.tie}`}
+              score={`${opp.win}-${opp.loss}-${opp.tie}`}
               won={opp.win > opp.loss}
             />
           </tbody>
@@ -154,7 +153,7 @@ function CategoryRow({
   team: string;
   vec: number[];
   other: number[];
-  score: string | null;
+  score: string;
   won: boolean;
 }) {
   const lower = new Set(league.lowerIsBetter);
@@ -171,11 +170,9 @@ function CategoryRow({
           </td>
         );
       })}
-      {score != null && (
-        <td className={`num ${won ? "rc-win" : ""}`} style={{ fontWeight: 700 }}>
-          {score}
-        </td>
-      )}
+      <td className={`num ${won ? "rc-win" : ""}`} style={{ fontWeight: 700 }}>
+        {score}
+      </td>
     </tr>
   );
 }

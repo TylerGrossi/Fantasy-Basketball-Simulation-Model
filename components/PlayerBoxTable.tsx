@@ -43,6 +43,7 @@ export function PlayerBoxTable({
   stats,
   lines,
   heat,
+  columns,
 }: {
   title: string;
   stats: string[];
@@ -53,11 +54,13 @@ export function PlayerBoxTable({
    * either way are tinted; a column missing from the map is left plain.
    */
   heat?: Record<string, Record<string, number>>;
+  /** A points league's columns (lib/format.ts boxColumns). */
+  columns?: string[];
 }) {
   // Biggest scorer first — the order the table had before it was sortable.
   // A points league leads with each player's fantasy points.
   const points = stats.includes("FPTS");
-  const cols: BoxCol[] = points ? ["FPTS", ...BOX_COLS] : [...BOX_COLS];
+  const cols = (points ? (columns ?? ["FPTS", ...BOX_COLS]) : [...BOX_COLS]) as BoxCol[];
   const [sort, setSort] = useState<{ key: SortKey; dir: Dir }>({ key: points ? "FPTS" : "PTS", dir: "desc" });
 
   const at = (l: BoxLine, stat: string) => l.v?.[stats.indexOf(stat)] ?? 0;
@@ -201,7 +204,7 @@ export function PlayerBoxTable({
           <span className="wst-chip heat-up1">above</span>
           <span className="wst-chip heat-dn1">below</span>
           <span className="wst-chip heat-dn2">well below</span>
-          (1 and 2 standard errors of a week&rsquo;s average). TO counts fewer as better.
+          (1 and 2 standard errors of a week&rsquo;s average).{points ? "" : " TO counts fewer as better."}
         </p>
       )}
     </>

@@ -1,5 +1,7 @@
+import { shownPool } from "@/lib/playerPool";
+import { FPTS } from "@/lib/format";
 import { startingLayout } from "@/lib/gaugeSides";
-import TeamCardView, { type TeamCardData } from "@/components/TeamCardView";
+import TeamCardView, { POINT_ROWS, type TeamCardData } from "@/components/TeamCardView";
 import { makeValuer, VALUE_INPUTS, type StatLine } from "@/lib/percentiles";
 import { allPlayStarted, type LeagueData, type PoolPlayer } from "@/lib/league";
 import { bestLineup, STARTER_LAYOUT, thisSeasonOnly } from "@/lib/playerPool";
@@ -30,6 +32,7 @@ export default async function Page({
   // Season totals once week 1 is final (the same gate as the power rankings); before
   // that they are a night or two of games, so the bars open on roster strength.
   const seasonReady = allPlayStarted(league);
+  const points = league.format?.kind === "points";
 
   return (
     <>
@@ -38,11 +41,12 @@ export default async function Page({
       </div>
       <TeamCardView
         teams={teams}
-        categories={league.categories}
+        categories={points ? POINT_ROWS : league.categories}
+        points={points}
         lowerIsBetter={league.lowerIsBetter}
         meId={me.id}
         initialId={initialId}
-        defaultBasis={seasonReady ? "season" : "roster"}
+        defaultBasis={seasonReady || points ? "season" : "roster"}
         allPlayReady={seasonReady}
       />
     </>
@@ -130,6 +134,8 @@ function buildTeams(
 
     Object.assign(seasonLine, parts);
 
+    if (league.format?.kind === "points") Object.assign(seasonLine, pointRows(league, t.id, roster));
+
     const pr = power.get(t.id);
     const o = odds.get(t.id);
     return {
@@ -157,6 +163,32 @@ function buildTeams(
   });
 }
 
+/** The Team Card's rows in a points league: its weeks, then today's roster. */
+function pointRows(league: LeagueData, id: number, roster: PoolPlayer[]): Record<string, number | null> {
+  const f = league.stats.indexOf(FPTS);
+  const weeks = (league.periodResults ?? [])
+    .filter((p) => league.seasonOver || p.period < league.leaguePeriod)
+    .flatMap((p) => p.games.flatMap((g) => (g.homeId === id ? [g.home[f]] : g.awayId === id ? [g.away[f]] : [])));
+  const total = weeks.reduce((a, b) => a + b, 0);
+  const gp = (league.seasonData.teamSeasonStats?.[String(id)]?.players ?? []).reduce((a, p) => a + (p.gp || 0), 0);
+  const active = roster.filter((p) => p.lineupSlot !== "IR").sort((a, b) => b.value - a.value);
+  const starters = new Set(bestLineup(active, startingLayout(league)).flatMap((p) => (p ? [p.name] : [])));
+  const mean = (ps: PoolPlayer[]) => (ps.length ? ps.reduce((a, p) => a + shownPool(p), 0) / ps.length : null);
+  const at = (...slots: string[]) =>
+    active.filter((p) => (p.eligibleSlots?.length ? p.eligibleSlots : [p.position]).some((s) => slots.includes(s)));
+  return {
+    AVG: weeks.length ? total / weeks.length : null,
+    HIGH: weeks.length ? Math.max(...weeks) : null,
+    LOW: weeks.length ? Math.min(...weeks) : null,
+    FPG: gp ? total / gp : null,
+    START: mean(active.filter((p) => starters.has(p.name))),
+    BENCH: mean(active.filter((p) => !starters.has(p.name))),
+    GUARDS: mean(at("PG", "SG").slice(0, 3)),
+    FORWARDS: mean(at("SF", "PF").slice(0, 3)),
+    CENTERS: mean(at("C").slice(0, 1)),
+  };
+}
+
 /**
  * The BEST lineup by value (owner, 2026-10-21), not the slots ESPN has them in: the
  * Lineup page's `bestLineup` — the ten highest-value players who can legally be seated,
@@ -168,7 +200,7 @@ function valueLineup(roster: PoolPlayer[], slots: string[]): TeamCardData["lineu
     name: p.name,
     nbaTeam: p.nbaTeam,
     slot,
-    value: p.value,
+    value: shownPool(p),
     status: p.status,
   });
   const ir = roster.filter((p) => p.lineupSlot === "IR");

@@ -1,3 +1,5 @@
+import { rotoTable } from "@/lib/roto";
+import { poolPoints, shownPoolText } from "@/lib/playerPool";
 import { KIND_LABELS } from "@/lib/format";
 import Link from "next/link";
 import {
@@ -92,7 +94,7 @@ export default async function Page() {
       <div className="lh-col lh-right">
         <StandingsCard league={league} meId={me.id} />
         <PowerCard league={league} meId={me.id} draft={draft} />
-        {weekly && <TitleOddsCard league={league} meId={me.id} />}
+        <TitleOddsCard league={league} meId={me.id} />
       </div>
     </div>
     </LiveMatchupsProvider>
@@ -213,7 +215,7 @@ function MovesCard({ league, pool }: { league: LeagueData; pool: PoolPlayer[] })
   const moves = (league.seasonData.recentMoves ?? [])
     .filter((m) => m.action !== "Draft")
     .slice(0, RECENT_MOVES);
-  const valueOf = new Map(pool.map((p) => [p.name, p.value]));
+  const valueOf = new Map(pool.map((p) => [p.name, shownPoolText(p)]));
 
   return (
     <section className="lh-card">
@@ -229,7 +231,7 @@ function MovesCard({ league, pool }: { league: LeagueData; pool: PoolPlayer[] })
                 <th>Team</th>
                 <th>Move</th>
                 <th>Player</th>
-                <th className="num">Value</th>
+                <th className="num">{poolPoints(pool) ? "FP/G" : "Value"}</th>
               </tr>
             </thead>
             <tbody>
@@ -247,7 +249,7 @@ function MovesCard({ league, pool }: { league: LeagueData; pool: PoolPlayer[] })
                     <td>
                       <PlayerLink name={m.player} />
                     </td>
-                    <td className="num">{v == null ? "—" : signed(v)}</td>
+                    <td className="num">{v ?? "—"}</td>
                   </tr>
                 );
               })}
@@ -495,7 +497,7 @@ function FreeAgentsCard({ pool, weekly }: { pool: PoolPlayer[]; weekly: boolean 
                     {code && <span className={`lh-inj-s ${sev}`}> {code}</span>}
                   </span>
                 </span>
-                <span className="lh-fa-v mono">{signed(p.value)}</span>
+                <span className="lh-fa-v mono">{shownPoolText(p)}</span>
               </div>
             );
           })}
@@ -590,7 +592,15 @@ function PowerCard({
 
 /** Each team's chance to win the title, from the season simulation. */
 function TitleOddsCard({ league, meId }: { league: LeagueData; meId: number }) {
-  const odds = [...(league.seasonData.playoffOdds ?? [])].sort(
+  const roto = league.format?.kind === "roto" ? rotoTable(league).teams : null;
+  const rows = roto
+    ? roto.map((t) => ({
+        teamId: t.id,
+        teamName: league.teams.find((x) => x.id === t.id)?.name ?? "",
+        championshipProb: (t.first ?? 0) * 100,
+      }))
+    : (league.seasonData.playoffOdds ?? []);
+  const odds = [...rows].sort(
     (a, b) => b.championshipProb - a.championshipProb
   );
   const top = Math.max(1, ...odds.map((o) => o.championshipProb));

@@ -9411,3 +9411,27 @@ td.fs-none { color: var(--line-strong); }
   .pl3-try { flex: 1 1 100%; }
   .fs-dayb { min-width: 2.9rem; }
 }
+
+/* ---- Points leagues: points by player ---- */
+.pp, .pp-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.2rem; align-items: start; }
+.pp-row { display: grid; grid-template-columns: 9.4rem minmax(0, 1fr) 2.2rem; align-items: center; gap: 0.5rem; min-height: 21px; font-size: 0.78rem; }
+.pp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-track { height: 9px; }
+.pp-bar { display: block; height: 100%; border-radius: 2px; }
+.pp-v { text-align: right; }
+@media (max-width: 760px) {
+  .pp, .pp-two { grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
+}
+.ps-lost { color: var(--ink-3); }
+
+/* Points leagues: a week's matchups as score cards */
+.pr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0.7rem; }
+.pr-card { display: grid; gap: 0.7rem; padding: 0.75rem 0.85rem; }
+.pr-line { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.86rem; color: var(--ink-2); }
+.pr-won .pr-line { color: var(--ink); font-weight: 700; }
+.pr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-track { height: 5px; margin: 0.28rem 0; }
+.pr-track span { display: block; height: 100%; border-radius: 2px; background: var(--line-strong); }
+.pr-won .pr-track span { background: var(--cobalt); }
+.pr-sub { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.74rem; color: var(--ink-3); }
+.pr-k { color: var(--ink-3); white-space: nowrap; }
