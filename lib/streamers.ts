@@ -24,7 +24,7 @@
 import type { FreeAgent, LeagueData, PlayerRow } from "./league";
 import { playerMoments, playerRank, rowMoments, shiftGames } from "./league";
 import type { Moments } from "./probability";
-import { categoryProbabilities, matchupOutcome, subtractMoments, addMoments } from "./probability";
+import { expectedScore, matchupOutcome, subtractMoments, addMoments } from "./probability";
 import { seatDay, type SeatRule } from "./seatRule";
 
 export interface StreamerResult {
@@ -203,13 +203,13 @@ export function analyzeStreamers(
     const m = (avg: number[]) => playerMoments(avg, G, league.variance, league.projectionError);
     let full: Moments = { mu: league.stats.map(() => 0), var: league.stats.map(() => 0) };
     for (const p of roster) full = addMoments(full, m(p.avg));
-    const even = categoryProbabilities(league, full, full).reduce((a, b) => a + b, 0);
+    const even = expectedScore(league, full, full);
     const perDrop = new Map(roster.map((p) => [p.name, subtractMoments(full, m(p.avg))]));
     return (drop: PlayerRow, add: FreeAgent) => {
       const without = perDrop.get(drop.name);
       if (!without) return 0;
       const swapped = addMoments(without, m(add.avg));
-      const cats = categoryProbabilities(league, swapped, full).reduce((a, b) => a + b, 0);
+      const cats = expectedScore(league, swapped, full);
       return (even - cats) * horizon.weeks;
     };
   })();
@@ -269,7 +269,7 @@ export function analyzeStreamers(
       // the category correlation does not touch. The win chance (the correlated draw,
       // the expensive part) is taken once per free agent, for his best move, below:
       // ~1,800 full matchups per render became ~130.
-      const expectedCats = categoryProbabilities(league, mine, oppMoments).reduce((a, b) => a + b, 0);
+      const expectedCats = expectedScore(league, mine, oppMoments);
       const deltaCats = expectedCats - base.expectedCats;
       // The best DROP is the one that leaves the most after the season's bill, not the
       // one that helps this week most — that is how Edwards kept being picked.

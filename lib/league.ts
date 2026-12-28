@@ -50,6 +50,12 @@ export interface PlayerRow {
    * win probability's sides; already inside their moments, NOT in `gamesLeft`.
    */
   benchFill?: number;
+  /**
+   * One-game leagues only (lib/oneGame.ts): his week as it counts. `banked` is the score he
+   * holds now, `exp` / `sd` what he is worth with his remaining games, `lockAt` the score
+   * to lock his next game at, `starting` whether he is in the best lineup for the week.
+   */
+  week?: { banked: number; exp: number; sd: number; lockAt: number; starting: boolean; games: number };
 }
 
 /** A waiver-pool player. Same shape as PlayerRow minus roster-only fields. */
@@ -141,6 +147,10 @@ export interface StandingRow {
   allPlayPct: number;
   /** Actual wins minus all-play expectation — schedule luck, not skill. */
   luck: number;
+  /** Fantasy points for / against (points leagues), and roto points (roto leagues). */
+  pointsFor?: number;
+  pointsAgainst?: number;
+  rotoPoints?: number;
   /**
    * Roster churn for the season. Optional because exports built before these were added
    * don't carry them — the column hides itself rather than printing zeros that would
@@ -692,6 +702,7 @@ export function categoryValue(
 /** `48.7%` not `0.4868`; thousands separators on counting stats. */
 export function formatValue(cat: string, v: number): string {
   if (cat.includes("%")) return `${(v * 100).toFixed(1)}%`;
+  if (cat === "FPTS") return v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   return Math.round(v).toLocaleString("en-US");
 }
 
@@ -765,6 +776,8 @@ export function scoreboardRows(
 }
 
 export function categoryRecord(rows: ScoreboardRow[]) {
+  // A points week (lib/format.ts) is one win or loss, on the total; the other rows are detail.
+  if (rows[0]?.cat === "FPTS") rows = rows.slice(0, 1);
   let win = 0;
   let loss = 0;
   let tie = 0;
@@ -774,6 +787,25 @@ export function categoryRecord(rows: ScoreboardRow[]) {
     else tie++;
   }
   return { win, loss, tie };
+}
+
+/**
+ * One week as the STANDINGS count it: every category in an each-category league, a single
+ * win, loss or tie where the week is one result (H2H most categories, points).
+ */
+export function weekRecord(league: Pick<LeagueMeta, "format">, rows: ScoreboardRow[]) {
+  const r = categoryRecord(rows);
+  if (league.format?.kind !== "most") return r;
+  return { win: +(r.win > r.loss), loss: +(r.win < r.loss), tie: +(r.win === r.loss) };
+}
+
+/** A week's score as text: "10-5-0", or "1,214.5-1,190.0" in a points league. */
+export function scoreText(league: LeagueMeta, you: StatVector, opp: StatVector): string {
+  if (league.format?.kind === "points") {
+    return `${formatValue("FPTS", categoryValue(league.stats, you, "FPTS"))}-${formatValue("FPTS", categoryValue(league.stats, opp, "FPTS"))}`;
+  }
+  const r = categoryRecord(scoreboardRows(league, you, opp));
+  return `${r.win}-${r.loss}-${r.tie}`;
 }
 
 /** Combine a side's cached projection with (possibly live) current totals. */

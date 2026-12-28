@@ -1,5 +1,6 @@
 import type { FreeAgent, LeagueData, Matchup, PlayerRow, TeamSide } from "./league";
-import { playerMoments, sideMoments } from "./league";
+import { availProbs, playerMoments, sideMoments } from "./league";
+import { oneGameSide, PLAY_RATE } from "./oneGame";
 import { addMoments, matchupOutcome, type MatchupOutcome, type Moments } from "./probability";
 import { projectedSides, snapshotLive } from "./gaugeSides";
 import { countedGames, type SeasonInputs, type SeasonPlayer } from "./seasonOdds";
@@ -103,7 +104,7 @@ function backFrom(p: SeasonPlayer, key: string, sched: NonNullable<LeagueData["w
 }
 
 function sideFor(
-  league: Pick<LeagueData, "stats" | "availability" | "variance" | "projectionError">,
+  league: LeagueData,
   inputs: SeasonInputs,
   players: SeasonPlayer[],
   period: number,
@@ -111,6 +112,27 @@ function sideFor(
   statusOf: Map<string, string>
 ): TeamSide {
   const key = String(period);
+  if (league.format?.oneGame) {
+    return oneGameSide(
+      league,
+      players.map((p) => {
+        const days = p.days[key] ?? [];
+        return {
+          row: {
+            name: p.name,
+            nbaTeam: p.nbaTeam,
+            avg: p.avg,
+            value: p.value,
+            ...expectedStatus(statusOf.get(p.name) ?? "", backFrom(p, key, sched), sched),
+            injured: days.length < Object.keys(sched.teams[p.nbaTeam] ?? {}).length,
+          },
+          probs: availProbs(league, p.name, days.length) ?? days.map(() => PLAY_RATE),
+          banked: 0,
+          starter: false,
+        };
+      })
+    );
+  }
   const counted = countedGames(players, period, inputs.rosterCap, inputs.dailyCap);
   // The 13 the caps keep (countedGames' own order): a player outside them gets no games
   // at all here, the way the sim counts him, rather than being re-seated by the recount.

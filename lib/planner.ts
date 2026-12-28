@@ -46,7 +46,7 @@
 import type { FreeAgent, LeagueData, PlayerRow } from "./league";
 import { playerRank, rowMoments, shiftGames } from "./league";
 import type { Moments } from "./probability";
-import { addMoments, categoryProbabilities, subtractMoments } from "./probability";
+import { addMoments, expectedScore, subtractMoments } from "./probability";
 import { playerStatus } from "./playerPool";
 import { rosterDays } from "./streamers";
 import { seatDay, type SeatRule } from "./seatRule";
@@ -223,10 +223,7 @@ export function preparePlan(ctx: PlanContext): PreparedPlan {
     });
   }
   const seated = seat(roster, ctx.dates, ctx.slots, ctx.rule);
-  const baseCats = categoryProbabilities(ctx.league, teamMoments, ctx.oppMoments).reduce(
-    (a, b) => a + b,
-    0
-  );
+  const baseCats = expectedScore(ctx.league, teamMoments, ctx.oppMoments);
   return {
     ctx,
     teamMoments,
@@ -332,7 +329,7 @@ export function evaluatePlan(prep: PreparedPlan, moves: PlannedMove[]): PlanEval
     if (from === to) continue;
     mine = shiftGames(ctx.league, mine, s, s.held, to - from);
   }
-  const expectedCats = categoryProbabilities(ctx.league, mine, ctx.oppMoments).reduce((a, b) => a + b, 0);
+  const expectedCats = expectedScore(ctx.league, mine, ctx.oppMoments);
 
   const rows: PlanRow[] = seats.map((s) => ({
     name: s.name,

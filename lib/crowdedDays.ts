@@ -38,7 +38,7 @@
 import type { LeagueData, PlayerRow } from "./league";
 import { shiftGames } from "./league";
 import type { Moments } from "./probability";
-import { addMoments, categoryProbabilities, matchupOutcome, subtractMoments } from "./probability";
+import { addMoments, expectedScore, matchupOutcome, subtractMoments } from "./probability";
 import { evaluatePlan, preparePlan } from "./planner";
 import { eligibleForSlot, seatable, type Slotted } from "./playerPool";
 
@@ -125,7 +125,6 @@ function combinations(n: number, k: number): number[][] {
   return out;
 }
 
-const sumCats = (p: number[]) => p.reduce((a, b) => a + b, 0);
 
 export function analyzeCrowdedDays(ctx: CrowdedContext): CrowdedDay[] {
   const { league } = ctx;
@@ -209,7 +208,7 @@ export function analyzeCrowdedDays(ctx: CrowdedContext): CrowdedDay[] {
       return m;
     };
     const catsFor = (starting: Set<number>) =>
-      sumCats(categoryProbabilities(league, momentsFor(starting), ctx.oppMoments));
+      expectedScore(league, momentsFor(starting), ctx.oppMoments);
 
     // Start from the default so a tie keeps it: change only for a real gain.
     let best = { sit: all.filter((i) => !defStart.has(i)), cats: catsFor(defStart) };

@@ -39,6 +39,7 @@ import type { LeagueData, PlayoffOddsRow } from "./league";
 import { playerMoments, weekTerm } from "./league";
 import {
   addMoments,
+  pointsIndex,
   categoryProbabilities,
   choleskyFactor,
   weekShare,
@@ -46,6 +47,7 @@ import {
   type Moments,
   type StatVector,
 } from "./probability";
+import { PLAY_RATE, weekLineup, weekWorth } from "./oneGame";
 
 /**
  * Measured season-long team-strength spread (probit units per category) - mirrors
@@ -108,7 +110,8 @@ export interface SeasonInputs {
 export type SeasonMeta = Pick<
   LeagueData,
   "stats" | "categories" | "lowerIsBetter" | "variance" | "projectionError" | "categoryCorrelation" | "shotCorrelation" | "teamSigma" | "weekUncertainty" | "weekCorrelation"
->;
+> &
+  Partial<Pick<LeagueData, "format" | "rosterSlots" | "eligibility">>;
 
 /** A roster change for one team: players out, players in (with their weeks' games). */
 export interface RosterChange {
@@ -215,6 +218,7 @@ export function teamWeekMoments(
 ): { moments: Moments; games: Map<SeasonPlayer, number> } {
   const zero = (): Moments => ({ mu: meta.stats.map(() => 0), var: meta.stats.map(() => 0) });
   const g = new Map<SeasonPlayer, number>();
+  if (meta.format?.oneGame) return oneGameWeeks(meta, players, ws);
   let wk = meta.stats.map(() => 0);
   for (const w of ws) {
     let week = zero();
@@ -231,6 +235,42 @@ export function teamWeekMoments(
 }
 
 /** mulberry32 from a 32-bit seed. */
+/** Seeds in bracket order for the smallest full bracket holding `n` teams: 8 -> 1 8 4 5 2 7 3 6. */
+function bracketOrder(n: number): number[] {
+  let order = [1];
+  while (order.length < n) {
+    const size = order.length * 2;
+    order = order.flatMap((k) => [k, size + 1 - k]);
+  }
+  return order;
+}
+
+/**
+ * A one-game league's team-week (lib/oneGame.ts): the best legal lineup by what each
+ * player's best-kept game is worth, over his scheduled games.
+ */
+function oneGameWeeks(meta: SeasonMeta, players: SeasonPlayer[], ws: number[]) {
+  const f = meta.stats.indexOf("FPTS");
+  const cv = meta.format?.cv ?? meta.variance[f] ?? 0.4;
+  const err = meta.projectionError?.[f] ?? 0;
+  const layout = (meta.rosterSlots ?? []).filter((s) => s !== "Bench" && s !== "IR");
+  const mu = meta.stats.map(() => 0);
+  const v = meta.stats.map(() => 0);
+  const games = new Map<SeasonPlayer, number>();
+  for (const w of ws) {
+    const pool = players
+      .filter((p) => p.days[String(w)]?.length)
+      .map((p) => ({ name: p.name, p, worth: weekWorth(p.avg[f] ?? 0, cv, p.days[String(w)].map(() => PLAY_RATE)) }));
+    for (const { p, worth } of weekLineup(pool, layout, meta.eligibility)) {
+      games.set(p, (games.get(p) ?? 0) + 1);
+      p.avg.forEach((a, i) => (mu[i] += i === f ? worth.mean : a));
+      v[f] += worth.var + (worth.mean * err) ** 2;
+    }
+  }
+  const wk = weekTerm(meta, mu);
+  return { moments: { mu, var: v.map((x, i) => x + wk[i]), wk }, games };
+}
+
 function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -253,6 +293,12 @@ function gaussFrom(rand: () => number) {
  * each `run` is comparisons only (~10ms at 4,000 sims in the browser).
  */
 export function makeSeasonEngine(meta: SeasonMeta, inputs: SeasonInputs, sims = 4000) {
+  // A points week is one coin: the total. A most-categories week is played category by
+  // category and counted once (`tally`).
+  if (pointsIndex(meta) >= 0) {
+    meta = { ...meta, categories: ["FPTS"], lowerIsBetter: [], categoryCorrelation: undefined, weekCorrelation: undefined };
+  }
+  const oneResult = meta.format?.kind === "most";
   const ids = inputs.teams.map((t) => t.id);
   const n = ids.length;
   const ix = new Map(ids.map((id, i) => [id, i]));
@@ -269,7 +315,9 @@ export function makeSeasonEngine(meta: SeasonMeta, inputs: SeasonInputs, sims = 
   let slots = 0;
   for (const w of weeks) slotOf.push(w.pairs.map(() => slots++));
   const BR = slots;
-  slots += 3;
+  const roundIdx = inputs.playoffWeeks.length > 2 ? inputs.playoffWeeks.map((_, i) => i) : [0, 1];
+  // Four teams play three games; a bigger bracket needs one per team (byes included).
+  slots += P === 4 ? 3 : 2 * P;
 
   // ---- fixed draws: correlated category normals per (sim, slot), season shifts per team ----
   const corr = meta.categoryCorrelation && meta.categoryCorrelation.length === C ? meta.categoryCorrelation : null;
@@ -339,7 +387,7 @@ export function makeSeasonEngine(meta: SeasonMeta, inputs: SeasonInputs, sims = 
   // Each team's week and playoff-round moments on its exported roster, built once; a run
   // rebuilds only the teams its changes touch.
   const baseWeek = inputs.teams.map((t) => new Map(weeks.map((w) => [w.period, sumWeeks(t.players, [w.period])])));
-  const baseRound = [0, 1].map((r) => inputs.teams.map((t) => sumWeeks(t.players, inputs.playoffWeeks[r] ?? [])));
+  const baseRound = roundIdx.map((r) => inputs.teams.map((t) => sumWeeks(t.players, inputs.playoffWeeks[r] ?? [])));
 
   function run(opts: RunOptions = {}): Map<number, TeamOdds> {
     // Rosters with the changes applied.
@@ -371,7 +419,7 @@ export function makeSeasonEngine(meta: SeasonMeta, inputs: SeasonInputs, sims = 
       }
     });
     // Playoff rounds: moments per team per round; thresholds per ordered pair, lazily.
-    const roundM = [0, 1].map((r) =>
+    const roundM = roundIdx.map((r) =>
       players.map((ps, t) => (changed.has(t) ? sumWeeks(ps, inputs.playoffWeeks[r] ?? []) : baseRound[r][t]))
     );
     const curRound = inPlayoffs ? (inputs.bracket?.roundIdx ?? 0) : -1;
@@ -409,10 +457,16 @@ export function makeSeasonEngine(meta: SeasonMeta, inputs: SeasonInputs, sims = 
       for (let k = 0; k < qSlot.length; k++) {
         const { a, b, q, week } = qSlot[k];
         const won = play(q, s, k, sh(a) - sh(b));
-        W[a] += won;
-        Lr[a] += C - won;
-        W[b] += C - won;
-        Lr[b] += won;
+        if (oneResult) {
+          const res = won * 2 > C ? W : won * 2 < C ? Lr : T;
+          res[a]++;
+          (res === W ? Lr : res === Lr ? W : T)[b]++;
+        } else {
+          W[a] += won;
+          Lr[a] += C - won;
+          W[b] += C - won;
+          Lr[b] += won;
+        }
         if (hist && week !== inputs.currentWeek) {
           for (const [t, w] of [[a, won], [b, C - won]] as const) {
             const key = `${t}:${week}`;
@@ -443,6 +497,23 @@ export function makeSeasonEngine(meta: SeasonMeta, inputs: SeasonInputs, sims = 
       // Bracket: semis 1v4 and 2v3 (or ESPN's actual pairs once it has started), final.
       const game = (r: number, a: number, b: number, slot: number) =>
         play(roundQ(r, a, b), s, BR + slot, sh(a) - sh(b)) * 2 > C ? a : b;
+      if (P !== 4) {
+        // Any other bracket: standard seeding, the top seeds on byes, higher seed first.
+        let field: Array<number | null> = bracketOrder(P).map((k) => (k <= seeds.length ? seeds[k - 1] : null));
+        let slot = 0;
+        for (let r = 0; field.length > 1; r++) {
+          if (field.length === 2) for (const t of field) if (t != null) advance[t]++;
+          const next: Array<number | null> = [];
+          for (let i = 0; i < field.length; i += 2) {
+            const [a, b] = [field[i], field[i + 1]];
+            next.push(a == null ? b : b == null ? a : game(Math.min(r, roundIdx.length - 1), a, b, slot));
+            slot++;
+          }
+          field = next;
+        }
+        if (field[0] != null) champ[field[0]]++;
+        continue;
+      }
       let finalists: [number, number];
       if (inPlayoffs && inputs.bracket && curRound === 1 && inputs.bracket.finalists?.length === 2) {
         finalists = [ix.get(inputs.bracket.finalists[0])!, ix.get(inputs.bracket.finalists[1])!];

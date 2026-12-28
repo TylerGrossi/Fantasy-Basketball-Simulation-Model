@@ -12,7 +12,8 @@
     "data": "python scripts/build_data.py && npm run season && python scripts/build_data.py --record-logs",
     "setup": "python scripts/make_env.py && npm run data",
     "env": "python scripts/make_env.py",
-    "season": "tsc -p scripts/node/tsconfig.json && node .cache/node/scripts/node/season.js"
+    "season": "tsc -p scripts/node/tsconfig.json && node .cache/node/scripts/node/season.js",
+    "check:formats": "tsc -p scripts/node/tsconfig.json && node .cache/node/scripts/node/checkFormats.js"
   },
   "dependencies": {
     "next": "^15.5.4",

@@ -13,6 +13,7 @@
 
 import type { PoolPlayer } from "./league";
 import type { ValueBasis } from "./playerPool";
+import { pointsSplit, statPoints, type LeagueFormat } from "./format";
 
 export type StatKey =
   | "VALUE"
@@ -275,7 +276,8 @@ export function percentileRows(
   pool: PoolPlayer[],
   player: PoolPlayer,
   basis: ValueBasis,
-  inBlend = false
+  inBlend = false,
+  format?: LeagueFormat
 ): PercentileRow[] {
   const min = minGamesFor(pool, basis);
   const qualified = pool.filter((x) => gamesFor(x, basis) >= min);
@@ -293,7 +295,7 @@ export function percentileRows(
    * export scored against every player in the pool. Passing the filtered set here made
    * Offensive + Defensive miss Total by a couple of points.
    */
-  const split = valueSplitter(pool, basis);
+  const split = valueSplitter(pool, basis, format);
 
   /*
    * Total is the export's own `value`, and DEFENCE IS THE REMAINDER — deliberately not the
@@ -486,11 +488,15 @@ const sd = (xs: number[], m: number) => {
  *
  * `spreads` replaces each category's spread and nothing else (see makeGameValuer).
  */
-function refMoments(ref: PoolPlayer[], spreads?: Record<string, number>) {
+function refMoments(
+  ref: PoolPlayer[],
+  spreads?: Record<string, number>,
+  cats: readonly ValueCat[] = VALUE_CATS
+) {
   const spreadOf = (c: string, s: number) => (spreads?.[c] && spreads[c] > 0 ? spreads[c] : s);
   const moments: Record<string, { m: number; s: number; lg: number }> = {};
 
-  for (const { cat, rate } of VALUE_CATS) {
+  for (const { cat, rate } of cats) {
     if (rate) {
       const [made, att] = rate;
       const rows = ref
@@ -560,13 +566,30 @@ export function makeZVector(ref: PoolPlayer[]): (line: StatLine) => Record<CatAx
  * line could disagree with the number printed directly above it, which is the kind of
  * inconsistency nobody would ever chase down.
  */
-export function makeValuer(ref: PoolPlayer[]): (line: StatLine) => ValueSplit {
-  const { zOf } = refMoments(ref);
+export function makeValuer(ref: PoolPlayer[], format?: LeagueFormat): (line: StatLine) => ValueSplit {
+  // A points league (lib/format.ts): fantasy points a game above a replacement player.
+  if (format?.kind === "points") {
+    const r = format.replacement ?? { off: 0, def: 0, other: 0 };
+    return (line) => {
+      const p = pointsSplit(format.weights ?? {}, line);
+      return { off: p.off - r.off, def: p.def - r.def, other: p.other - r.other };
+    };
+  }
+  const cats = valueCats(format);
+  const { zOf } = refMoments(ref, undefined, cats);
   return (line) => {
     const v: ValueSplit = { off: 0, def: 0, other: 0 };
-    for (const c of VALUE_CATS) v[c.side] += zOf(line, c);
+    for (const c of cats) v[c.side] += zOf(line, c);
     return v;
   };
+}
+
+/** The categories the value counts: the picked format's, or this league's fifteen. */
+function valueCats(format?: LeagueFormat): readonly ValueCat[] {
+  if (!format?.categories) return VALUE_CATS;
+  return format.categories.map(
+    (cat) => VALUE_CATS.find((c) => c.cat === cat) ?? { cat, side: "off" } // FTM, FTA
+  );
 }
 
 /**
@@ -581,10 +604,17 @@ export function makeValuer(ref: PoolPlayer[]): (line: StatLine) => ValueSplit {
  */
 export function makeGameValuer(
   ref: PoolPlayer[],
-  spreads: Record<string, number>
+  spreads: Record<string, number>,
+  format?: LeagueFormat
 ): (line: StatLine) => Record<string, number> {
-  const { zOf } = refMoments(ref, spreads);
-  return (line) => Object.fromEntries(VALUE_CATS.map((c) => [c.cat, zOf(line, c)]));
+  // Points: one game's score is simply its fantasy points, stat by stat.
+  if (format?.kind === "points") {
+    const w = format.weights ?? {};
+    return (line) => Object.fromEntries(Object.keys(w).map((k) => [k, statPoints(w, line, k, true)]));
+  }
+  const cats = valueCats(format);
+  const { zOf } = refMoments(ref, spreads, cats);
+  return (line) => Object.fromEntries(cats.map((c) => [c.cat, zOf(line, c)]));
 }
 
 /**
@@ -600,9 +630,10 @@ export function makeGameValuer(
  */
 function valueSplitter(
   ref: PoolPlayer[],
-  basis: ValueBasis
+  basis: ValueBasis,
+  format?: LeagueFormat
 ): (p: PoolPlayer) => ValueSplit | null {
-  const value = makeValuer(ref);
+  const value = makeValuer(ref, format);
 
   return (p) => {
     // No games in the window: the export falls back to the season value

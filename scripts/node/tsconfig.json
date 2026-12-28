@@ -12,5 +12,5 @@
     "resolveJsonModule": true,
     "types": ["node"]
   },
-  "files": ["season.ts"]
+  "files": ["season.ts", "checkFormats.ts"]
 }
