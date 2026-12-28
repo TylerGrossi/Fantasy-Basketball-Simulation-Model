@@ -5,6 +5,9 @@ import type { LeagueData } from "@/lib/league";
 import { useSettings } from "@/lib/useSettings";
 import { TEAM_COOKIE } from "@/lib/teamCookie";
 import { DEFAULT_TEAM_NAME } from "@/lib/defaultTeam";
+import { FORMAT_COOKIE } from "@/lib/format";
+import { TEAM_BASE } from "@/lib/sleeperIds";
+import FormatPicker from "./FormatPicker";
 
 /**
  * Settings. Stored in localStorage, so they survive restarts and deploys — unlike the
@@ -39,10 +42,35 @@ export default function SettingsView({
     router.refresh();
   }
 
+  // A Sleeper league's team is part of its own cookie (lib/format.ts).
+  const sleeper = league.format?.platform === "sleeper" ? league.format : null;
+  function chooseSleeperTeam(id: number) {
+    const value = `${sleeper!.id}:${id - TEAM_BASE}`;
+    document.cookie = `${FORMAT_COOKIE}=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
+    router.refresh();
+  }
+
   return (
     <>
+      <FormatPicker format={league.format} leagueName={league.leagueName ?? "My league"} error={league.formatError} />
+
       <h2>Team</h2>
       <p className="caption">Which team in your league the app analyzes.</p>
+      {sleeper ? (
+        <select
+          className="field field-select"
+          value={sleeper.teamId ?? league.teams[0]?.id}
+          onChange={(e) => chooseSleeperTeam(Number(e.target.value))}
+          aria-label="Team"
+          style={{ minWidth: 260 }}
+        >
+          {league.teams.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      ) : (
       <select
         className="field field-select"
         value={settings.teamName}
@@ -68,6 +96,7 @@ export default function SettingsView({
           </option>
         ))}
       </select>
+      )}
 
       <h2>Roster</h2>
       <label className="check">

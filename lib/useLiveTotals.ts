@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { StatVector } from "./probability";
 import type { BoxLine } from "./loadLeague";
 import type { PlayerRow } from "./league";
+import { formatQuery, isSleeper } from "./formatClient";
 
 export type LiveState = "snapshot" | "live" | "error" | "frozen";
 
@@ -137,7 +138,8 @@ export function useLiveTotals(
   });
 
   useEffect(() => {
-    if (!enabled) return;
+    // A Sleeper league has no ESPN feed; its pages re-render instead (LeagueRefresh).
+    if (!enabled || isSleeper()) return;
     // Every component on the page that asks for the same matchup shares ONE poller (see
     // `subscribe`): the Current Matchup page mounts four of them, which used to mean
     // four identical ESPN round trips every 90 seconds.
@@ -167,6 +169,10 @@ export function useLiveTotals(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, period, teamId, refreshMs, enabled]);
 
+  // Until something live arrives these ARE the page's snapshot, including after a re-render.
+  if (state === "snapshot" || state === "frozen") {
+    return { you: snapshotYou, opp: snapshotOpp, state, fetchedAt, ...extra };
+  }
   return { you, opp, state, fetchedAt, ...extra };
 }
 
@@ -274,7 +280,7 @@ function subscribe(
       try {
         // Under a minute between polls (Game Day): ask for the route's shorter cache.
         const fast = refreshMs < 60_000 ? "&fast=1" : "";
-        const res = await fetch(`/api/live?period=${period}&teamId=${teamId}${fast}`, {
+        const res = await fetch(`/api/live?period=${period}&teamId=${teamId}${fast}${formatQuery()}`, {
           cache: "no-store",
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

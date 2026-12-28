@@ -8,6 +8,13 @@ import type { AvailabilityData } from "./availability";
 import { resolveTeam } from "./team";
 import { normaliseLeague } from "./leagueAttach";
 import { liveAvailability } from "./liveAvailability";
+import { cookies } from "next/headers";
+import { fantasyPoints, FORMAT_COOKIE, FPTS, parseChoice, type FormatChoice } from "./format";
+import { applyFormat, measureCv, revalue } from "./formatLeague";
+import { buildSleeperLeague, sleeperWeights } from "./sleeper";
+import { fetchSleeper } from "./sleeperFetch";
+import { todaysGameLeft } from "./liveMatchup";
+import { etDate } from "./dates";
 
 /**
  * Parsed data files, kept for the life of the server process.
@@ -41,6 +48,12 @@ const dataFile = (name: string) => path.join(process.cwd(), "public", "data", na
  * the HTML — no loading spinner for the first paint, and no client fetch to see anything.
  */
 export async function loadLeague(): Promise<LeagueData> {
+  const choice = await formatChoice();
+  return choice.type === "home" ? loadHome() : loadFormat(choice);
+}
+
+/** The site's own league, exactly as exported. */
+export async function loadHome(): Promise<LeagueData> {
   const [raw, avail] = await Promise.all([
     readJson<LeagueData>(dataFile("league.json")),
     loadAvailability(),
@@ -49,6 +62,54 @@ export async function loadLeague(): Promise<LeagueData> {
   // crash a production BUILD (`Cannot read properties of undefined`) rather than just
   // render an empty page — defaults make a stale file degrade instead of failing.
   return normaliseLeague(raw, avail);
+}
+
+/** The format Settings picked, off its cookie. Home when unset or outside a request. */
+export async function formatChoice(): Promise<FormatChoice> {
+  try {
+    return parseChoice((await cookies()).get(FORMAT_COOKIE)?.value);
+  } catch {
+    return { type: "home" };
+  }
+}
+
+/**
+ * Leagues already worked out under a picked format. The layout and the page each load the
+ * league, and re-scoring a season takes ~0.2 s, so one result serves every request until
+ * the export changes (or, for Sleeper, for a minute, so scores stay current).
+ */
+const formatCache = new Map<string, { at: number; value: Promise<LeagueData> }>();
+const FORMAT_CACHE_MAX = 8;
+
+export async function loadFormat(choice: Exclude<FormatChoice, { type: "home" }>): Promise<LeagueData> {
+  const base = await loadHome();
+  const day = etDate();
+  const viewer = choice.type === "sleeper" ? 0 : (await resolveTeam(base)).id;
+  const id = choice.type === "sleeper" ? `sleeper:${choice.leagueId}:${choice.rosterId}` : JSON.stringify(choice.format);
+  const key = `${base.generatedAt}|${day}|${viewer}|${id}`;
+  const ttl = choice.type === "sleeper" ? 60_000 : 30 * 60_000;
+  const hit = formatCache.get(key);
+  if (hit && Date.now() - hit.at < ttl) return hit.value;
+  const value = (async () => {
+    const logs = await loadHomeGameLogs();
+    if (choice.type !== "sleeper") return applyFormat(base, choice.format, logs, viewer);
+    const [raw, gameLeft] = await Promise.all([fetchSleeper(choice.leagueId), todaysGameLeft()]);
+    const cv = measureCv(sleeperWeights(raw.league.scoring_settings).weights, logs);
+    return buildSleeperLeague(base, raw, { rosterId: choice.rosterId, cv, gameLeft });
+  })();
+  formatCache.delete(key);
+  formatCache.set(key, { at: Date.now(), value });
+  if (formatCache.size > FORMAT_CACHE_MAX) formatCache.delete(formatCache.keys().next().value!);
+  value.catch(() => formatCache.delete(key));
+  try {
+    return await value;
+  } catch (err) {
+    // Sleeper down or the league gone: the last good copy, else the site's own league with
+    // the reason attached, so every page still renders and Settings can say why.
+    console.error("[format]", err instanceof Error ? err.message : err);
+    if (hit) return hit.value;
+    return { ...base, formatError: err instanceof Error ? err.message : "Couldn't load that league" };
+  }
 }
 
 /** One player's line for one scoring period, as ESPN reported it. */
@@ -79,11 +140,46 @@ export interface BoxScores {
  * to the team-level recap, not to a crash.
  */
 export async function loadBoxScores(): Promise<BoxScores | null> {
+  let box: BoxScores;
   try {
-    return await readJson<BoxScores>(dataFile("boxscores.json"));
+    box = await readJson<BoxScores>(dataFile("boxscores.json"));
   } catch {
     return null;
   }
+  const league = await pickedLeague();
+  if (!league) return box;
+  if (league.format!.platform === "sleeper") return null; // ESPN's box scores, not that league's
+  return withLinePoints(box, league, false);
+}
+
+/** The league under the picked format, or null on the site's own. */
+async function pickedLeague(): Promise<LeagueData | null> {
+  if ((await formatChoice()).type === "home") return null;
+  const league = await loadLeague();
+  return league.format ? league : null;
+}
+
+/** Player lines with fantasy points on the end, in a points league. `single` = one game each. */
+function withLinePoints<T extends { stats: string[]; periods: Record<string, Record<string, Array<{ v?: number[] }>>> }>(
+  file: T,
+  league: LeagueData,
+  single: boolean
+): T {
+  const w = league.format?.kind === "points" ? (league.format.weights ?? {}) : null;
+  if (!w) return file;
+  const none = { TD: 0, PT40: 0, PT50: 0 };
+  const line = (v: number[]) => Object.fromEntries(file.stats.map((s, i) => [s, v[i] ?? 0]));
+  const add = (v: number[]) => [...v, fantasyPoints(w, single ? line(v) : { ...none, ...line(v) }, single)];
+  return {
+    ...file,
+    stats: [...file.stats, FPTS],
+    periods: Object.fromEntries(
+      Object.entries(file.periods).map(([p, teams]) => [
+        p,
+        Object.fromEntries(Object.entries(teams).map(([t, rows]) => [t, rows.map((r) => (r.v ? { ...r, v: add(r.v) } : r))])),
+      ])
+    ),
+  };
 }
 
 /** One counted player-day of a finished week (gamelogs.json). */
@@ -108,6 +204,13 @@ export interface GameLogs {
  * the export has not written it yet - the recap then leaves that section out.
  */
 export async function loadGameLogs(): Promise<GameLogs | null> {
+  const logs = await loadHomeGameLogs();
+  const league = await pickedLeague();
+  if (!logs || !league) return logs;
+  return league.format!.platform === "sleeper" ? null : withLinePoints(logs, league, true);
+}
+
+async function loadHomeGameLogs(): Promise<GameLogs | null> {
   try {
     return await readJson<GameLogs>(dataFile("gamelogs.json"));
   } catch {
@@ -122,6 +225,8 @@ export async function loadGameLogs(): Promise<GameLogs | null> {
  * season has actually run with the recorder in place — see lib/predictions.ts.
  */
 export async function loadPredictions(): Promise<PreWeekLog | null> {
+  // Logged under the site's own format; another one has no forecasts of its own to show.
+  if ((await formatChoice()).type !== "home") return null;
   try {
     return await readJson<PreWeekLog>(dataFile("predictions.json"));
   } catch {
@@ -135,6 +240,8 @@ export async function loadPredictions(): Promise<PreWeekLog | null> {
  * the forecast log. Null until the first refresh has written it.
  */
 export async function loadWinProbLog(): Promise<WinProbLog | null> {
+  // Logged under the site's own format; another one has no forecasts of its own to show.
+  if ((await formatChoice()).type !== "home") return null;
   try {
     return await readJson<WinProbLog>(dataFile("winprob-log.json"));
   } catch {
@@ -243,6 +350,7 @@ export interface Week0Rank {
  * file is missing — the pages then simply have no week 0.
  */
 export async function loadWeek0(): Promise<Week0Rank[] | null> {
+  if ((await formatChoice()).type !== "home") return null;
   try {
     const raw = await readJson<{ teams: Week0Rank[] }>(dataFile("power-week0.json"));
     return [...(raw.teams ?? [])].sort((a, b) => a.place - b.place);
@@ -290,6 +398,7 @@ export async function loadArchivedPools(current: number): Promise<ArchivedPool[]
     .filter((s) => s < current)
     .sort((a, b) => b - a);
 
+  const picked = await pickedLeague();
   const out: ArchivedPool[] = [];
   for (const season of seasons) {
     try {
@@ -299,7 +408,7 @@ export async function loadArchivedPools(current: number): Promise<ArchivedPool[]
         for (const k of ARCHIVE_KEYS) if (k in p) slim[k] = p[k as keyof PoolPlayer];
         return slim as unknown as PoolPlayer;
       });
-      if (pool.length) out.push({ season, pool });
+      if (pool.length) out.push({ season, pool: picked ? revalue(picked, pool).pool : pool });
     } catch {
       // A malformed archive drops that one season, not the page.
     }

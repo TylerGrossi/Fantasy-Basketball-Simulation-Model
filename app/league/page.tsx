@@ -9,7 +9,7 @@ import PlayerLink from "@/components/PlayerLink";
 import { periodLabel, type LeagueData, type PoolPlayer } from "@/lib/league";
 import { loadLeague, loadWeek0, myTeam, type Week0Rank } from "@/lib/loadLeague";
 import LiveSeed from "@/components/LiveSeed";
-import { liveSeed } from "@/lib/liveMatchup";
+import { seedFor } from "@/lib/liveFormat";
 import { allPlayStarted } from "@/lib/league";
 import { timeLabel } from "@/lib/moves";
 import { playerStatus } from "@/lib/playerPool";
@@ -54,7 +54,7 @@ export default async function Page() {
   };
   const teamNames = Object.fromEntries(league.teams.map((t) => [t.id, t.name]));
   // First paint already live (LiveSeed) — see app/scoreboard/page.tsx.
-  const seed = league.seasonOver ? null : await liveSeed(league.period, me.id);
+  const seed = league.seasonOver ? null : await seedFor(league, league.period, me.id);
 
   /*
    * A DASHBOARD: all three columns end on the same line. The columns stretch to the

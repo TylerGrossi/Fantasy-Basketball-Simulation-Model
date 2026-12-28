@@ -218,7 +218,7 @@ function todayLines(side: any, meta: StatMeta, returns: Record<string, string> |
  * only partly out of the projection — its banked stats are in the live totals, the rest of
  * it is still to come.
  */
-async function todaysGameLeft(): Promise<Record<string, number> | null> {
+export async function todaysGameLeft(): Promise<Record<string, number> | null> {
   try {
     const day = etDate().replaceAll("-", "");
     const res = await fetch(

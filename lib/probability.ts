@@ -79,6 +79,8 @@ export interface MatchupOutcome {
    * points league: your projected fantasy points, the number every comparison ranks on.
    */
   expectedCats: number;
+  /** Points leagues: the opponent's projected fantasy points. */
+  oppExpected?: number;
   /** P(you win), per scored category, aligned to `meta.categories`. */
   categoryProbs: number[];
   /** Distribution over the number of categories won: dist[k] = P(exactly k). */
@@ -444,7 +446,7 @@ export function matchupOutcome(
   if (total >= 0) {
     // Points: the higher total wins the week. The stats beside it are for reading, not scoring.
     const win = categoryProbs[meta.categories.indexOf("FPTS")] ?? 0.5;
-    return { win, loss: 1 - win, tie: 0, expectedCats: you.mu[total], categoryProbs, distribution: [1 - win, win] };
+    return { win, loss: 1 - win, tie: 0, expectedCats: you.mu[total], oppExpected: opp.mu[total], categoryProbs, distribution: [1 - win, win] };
   }
   const n = categoryProbs.length;
   const corr = meta.categoryCorrelation;

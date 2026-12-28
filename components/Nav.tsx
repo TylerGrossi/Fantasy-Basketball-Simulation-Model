@@ -15,6 +15,8 @@ import {
   type NavEntry,
   type SectionKey,
 } from "@/lib/nav";
+import { hiddenPages, parseChoice } from "@/lib/format";
+import { formatCookie } from "@/lib/formatClient";
 import { ChevronIcon, ChevronLeftIcon, SECTION_ICONS, SettingsIcon } from "./Icons";
 
 /**
@@ -47,7 +49,18 @@ export default function Nav({ seasonOver = false }: { seasonOver?: boolean }) {
   // Keep the chosen week when moving between the This Week pages. Only Scoreboard can
   // render a past week today, but the selection has to survive the click either way.
   const period = useSearchParams().get("period");
-  const { flat, sections } = navFor(seasonOver);
+  // Pages the picked league format has nothing to say on (lib/format.ts). Read here, after
+  // mount, because reading the cookie in the layout would stop every page prerendering.
+  const [hidden, setHidden] = useState<string[]>([]);
+  useEffect(() => {
+    const choice = parseChoice(encodeURIComponent(formatCookie()));
+    setHidden(
+      choice.type === "home"
+        ? []
+        : hiddenPages(choice.type === "sleeper" ? { id: "", name: "", kind: "points", platform: "sleeper", oneGame: true } : choice.format)
+    );
+  }, [pathname]);
+  const { flat, sections } = navFor(seasonOver, hidden);
   const section = sectionFor(pathname);
   const activeSection = sections.find((s) => s.key === section);
   /*

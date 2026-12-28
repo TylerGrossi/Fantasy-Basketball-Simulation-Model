@@ -3,9 +3,9 @@ import { loadBoxScores, loadLeague, myTeam, trimLeague } from "@/lib/loadLeague"
 import { weekGames, type WeekGames } from "@/lib/weekGames";
 import LiveSeed from "@/components/LiveSeed";
 import ScheduleLiveWeek from "@/components/ScheduleLiveWeek";
-import { liveSeed } from "@/lib/liveMatchup";
+import { seedFor } from "@/lib/liveFormat";
 import { weeklyAllPlay } from "@/lib/history";
-import { periodLabel, winPctText } from "@/lib/league";
+import { expectedText, formatValue, periodLabel, winPctText } from "@/lib/league";
 import { futureWeekOutcome } from "@/lib/futureWeek";
 import { etDate } from "@/lib/dates";
 
@@ -99,9 +99,8 @@ export default async function Page() {
       if (r.result || r.period <= league.period) continue;
       const o = futureWeekOutcome(league, me.id, r.period, today);
       if (!o) continue;
-      const C = league.categories.length;
       projOf.set(r.period, {
-        score: `${o.expectedCats.toFixed(1)}-${(C - o.expectedCats).toFixed(1)}`,
+        score: expectedText(o),
         tag: "",
         win: o.win,
       });
@@ -117,7 +116,7 @@ export default async function Page() {
     isHome: live.homeId === me.id,
     teamId: me.id,
   };
-  const seed = liveWeek ? await liveSeed(league.period, me.id) : null;
+  const seed = liveWeek ? await seedFor(league, league.period, me.id) : null;
   const isLiveWeek = (r: { period: number; result: string }) =>
     !!liveWeek && r.period === league.period && !r.result;
   const pctText = winPctText;
@@ -143,7 +142,14 @@ export default async function Page() {
       <h1>Schedule</h1>
 
       <div className="metrics sched-desk">
-        <Metric label="Total record" value={cats.join("-")} />
+        {league.format?.kind === "points" ? (
+          <Metric
+            label="Points for"
+            value={formatValue("FPTS", league.seasonData.standings?.find((s) => s.teamId === me.id)?.pointsFor ?? 0)}
+          />
+        ) : (
+          <Metric label="Total record" value={cats.join("-")} />
+        )}
         <Metric label="Record" value={`${w}-${l}-${t}`} />
         <Metric
           label="Expected record"

@@ -3,7 +3,7 @@
  * turn it into what the Scoreboard renders.
  */
 
-import type { LeagueMeta, Moments, StatVector } from "./probability";
+import type { LeagueMeta, MatchupOutcome, Moments, StatVector } from "./probability";
 import { addMoments, matchupOutcome, RATIO_PAIRS, subtractMoments, withCurrentTotals } from "./probability";
 import { etDate } from "./dates";
 
@@ -421,6 +421,8 @@ export interface LeagueData extends LeagueMeta {
    * pool, so any page can seat a LEGAL lineup (lib/lineupCount.ts, lib/crowdedDays.ts).
    */
   eligibility?: Record<string, string[]>;
+  /** Why the league picked in Settings could not be loaded; the site's own is shown instead. */
+  formatError?: string;
   season: number;
   /** The ESPN league's own name. Optional — older exports predate it. */
   leagueName?: string;
@@ -510,7 +512,8 @@ export function periodLabel(league: LeagueData, period = league.period): string 
   const weeks = league.regularSeasonWeeks ?? 19;
   const rounds = league.playoffRounds ?? 2;
   if (period > weeks) {
-    const round = Math.floor((period - weeks - 1) / 2) + 1;
+    // Sleeper's rounds are one week each; the ESPN league's span two scoring periods.
+    const round = league.format?.platform === "sleeper" ? period - weeks : Math.floor((period - weeks - 1) / 2) + 1;
     if (round >= 1 && round <= rounds) return `Playoff Round ${round}`;
     return "Playoffs";
   }
@@ -806,6 +809,12 @@ export function scoreText(league: LeagueMeta, you: StatVector, opp: StatVector):
   }
   const r = categoryRecord(scoreboardRows(league, you, opp));
   return `${r.win}-${r.loss}-${r.tie}`;
+}
+
+/** An expected score as text: "7.0-8.0" categories, or "1,350.9-1,342.1" points. */
+export function expectedText(o: MatchupOutcome): string {
+  if (o.oppExpected != null) return `${formatValue("FPTS", o.expectedCats)}-${formatValue("FPTS", o.oppExpected)}`;
+  return `${o.expectedCats.toFixed(1)}-${(o.categoryProbs.length - o.expectedCats).toFixed(1)}`;
 }
 
 /** Combine a side's cached projection with (possibly live) current totals. */

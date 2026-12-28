@@ -14,7 +14,7 @@ import { buildWeekRecap } from "@/components/WeekRecap";
 import WeekSelect from "@/components/WeekSelect";
 import { buildFutureWeek } from "@/lib/futureWeek";
 import LiveSeed from "@/components/LiveSeed";
-import { liveSeed } from "@/lib/liveMatchup";
+import { seedFor } from "@/lib/liveFormat";
 import { periodLabel } from "@/lib/league";
 import { buildSeasonPack } from "@/lib/seasonOdds";
 import {
@@ -224,7 +224,7 @@ export default async function Page({
   // Live totals fetched HERE, so the first paint is current — not the export's snapshot
   // swapped for live numbers a second later (owner, 2026-10-21). Null (demo, or ESPN
   // slow) paints the snapshot as before; see LiveSeed.
-  const seed = liveOn ? await liveSeed(league.period, me.id) : null;
+  const seed = liveOn ? await seedFor(league, league.period, me.id) : null;
   const period = wk.period;
 
   return (

@@ -18,6 +18,7 @@ import { liveRoster } from "@/lib/liveAdjust";
 import { playerStatus } from "@/lib/playerPool";
 import { useProjectedSides } from "@/lib/useLiveSides";
 import { etDate } from "@/lib/dates";
+import { formatQuery } from "@/lib/formatClient";
 import { useLiveTotals, type TodayLine } from "@/lib/useLiveTotals";
 import PlayerLink from "./PlayerLink";
 import StatusBadge from "./StatusBadge";
@@ -95,7 +96,7 @@ function useGameDay(ids: number[], games: string[], enabled: boolean) {
     if (!enabled) return;
     let alive = true;
     // `games`: every play of the picked games, not just the slate's newest.
-    const url = `/api/gameday?ids=${key}${picked ? `&games=${picked}` : ""}`;
+    const url = `/api/gameday?ids=${key}${picked ? `&games=${picked}` : ""}${formatQuery()}`;
     let t: ReturnType<typeof setTimeout> | undefined;
     let busy = false;
     // Rescheduled after each response rather than on a fixed interval, so the rate

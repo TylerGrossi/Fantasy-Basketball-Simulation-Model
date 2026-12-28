@@ -8,7 +8,8 @@ import {
   type NbaLine,
   type Play,
 } from "@/lib/gameday";
-import { loadGameSpread, loadLeague } from "@/lib/loadLeague";
+import { loadFormat, loadGameSpread, loadHome } from "@/lib/loadLeague";
+import { parseChoice } from "@/lib/format";
 import { makeGameValuer } from "@/lib/percentiles";
 
 /**
@@ -53,14 +54,16 @@ async function getJson(url: string): Promise<any | null> {
 
 async function gameDetail(
   game: NbaGame,
+  /** Lines carry their value, which depends on the scoring format as well as the game. */
+  key: string,
   value: (line: Record<string, number>) => Record<string, number>
 ): Promise<Parsed | null> {
-  const hit = finals.get(game.id);
+  const hit = finals.get(key);
   if (hit) return hit;
   const summary = await getJson(`${NBA}/summary?event=${game.id}`);
   if (!summary) return null;
   const parsed = { lines: parseBox(summary, game, value), plays: parsePlays(summary, game.id) };
-  if (game.state === "post") finals.set(game.id, parsed);
+  if (game.state === "post") finals.set(key, parsed);
   return parsed;
 }
 
@@ -82,12 +85,13 @@ export async function GET(request: Request) {
   // Each line valued against the season pool on a SINGLE-GAME scale — the Player Card's
   // formula (all fifteen categories) with one night's measured spreads, so 3 steals
   // cannot outweigh a 30-point game. Without the spread file, the card's season scale.
-  const league = await loadLeague();
+  const choice = parseChoice(encodeURIComponent(url.searchParams.get("fmt") ?? ""));
+  const league = choice.type === "home" ? await loadHome() : await loadFormat(choice);
   const spread = await loadGameSpread();
-  const value = makeGameValuer(league.seasonData.playerPool ?? [], spread?.spread ?? {});
+  const value = makeGameValuer(league.seasonData.playerPool ?? [], spread?.spread ?? {}, league.format);
 
   const details = await Promise.all(
-    games.map((g) => (g.state === "pre" ? Promise.resolve(null) : gameDetail(g, value)))
+    games.map((g) => (g.state === "pre" ? Promise.resolve(null) : gameDetail(g, `${url.searchParams.get("fmt") ?? ""}|${g.id}`, value)))
   );
 
   // Every player who has played tonight, best night first.

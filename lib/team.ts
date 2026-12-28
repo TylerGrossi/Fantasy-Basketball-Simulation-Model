@@ -18,6 +18,10 @@ export { TEAM_COOKIE } from "./teamCookie";
 
 /** Falls back to the export's default when unset or when the name no longer exists. */
 export async function resolveTeam(league: LeagueData): Promise<Team> {
+  // A Sleeper league carries its own pick (lib/format.ts); the cookie below names ESPN teams.
+  if (league.format?.platform === "sleeper") {
+    return league.teams.find((t) => t.id === league.format!.teamId) ?? league.teams[0];
+  }
   const fallback =
     league.teams.find((t) => t.name.trim() === DEFAULT_TEAM_NAME) ?? league.teams[0];
   try {
