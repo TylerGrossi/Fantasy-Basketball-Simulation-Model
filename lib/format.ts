@@ -259,8 +259,22 @@ export const valueText = (f: LeagueFormat | undefined, value: number, dp = 2): s
   isPoints(f) ? shownValue(f, value).toFixed(1) : `${value >= 0 ? "+" : ""}${value.toFixed(dp)}`;
 export const valueLabel = (f: LeagueFormat | undefined): string => (isPoints(f) ? "FP/G" : "Value");
 
-/** A points league's box-score columns: the total, then only what scores. */
-export function boxColumns(weights: Record<string, number>): string[] {
+/** Box-score columns off the site's own league: only what the format scores, a points league's total first. */
+export function boxColumns(format: LeagueFormat | undefined, categories: string[]): string[] | undefined {
+  if (!format) return undefined;
+  if (format.kind !== "points") {
+    const cat = (...k: string[]) => k.some((x) => categories.includes(x));
+    return [
+      ...["PTS", "REB", "AST", "STL", "BLK"].filter((k) => cat(k)),
+      ...(cat("FG%", "FGM", "FGA") ? ["FGM/FGA"] : []),
+      ...(cat("FG%") ? ["FG%"] : []),
+      ...(cat("3PM", "3PA", "3P%") ? ["3PM/3PA"] : []),
+      ...(cat("3P%") ? ["3P%"] : []),
+      ...(cat("FT%", "FTM", "FTA") ? ["FTM/FTA"] : []),
+      ...["FT%", "TO", "DD", "TW"].filter((k) => cat(k)),
+    ];
+  }
+  const weights = format.weights ?? {};
   const has = (...k: string[]) => k.some((x) => weights[x]);
   return [
     FPTS,

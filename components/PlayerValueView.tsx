@@ -273,16 +273,10 @@ export default function PlayerValueView({
       )}
 
       {/* A footnote, not something that needs to sit above the data. */}
-      <p className="caption" style={{ marginTop: "1rem" }}>
+      {!weights && <p className="caption" style={{ marginTop: "1rem" }}>
         <strong>Value</strong>{" "}
-        {league.format?.kind === "points" ? (
-          <>is fantasy points a game above a replacement-level player;</>
-        ) : (
-          <>
-            is a z-score across all {league.categories.length} of this league&rsquo;s categories
-            (points above/below an average leaguer — shooting volume, DD and TW included);
-          </>
-        )}{" "}
+        is a z-score across all {league.categories.length} of this league&rsquo;s categories
+        (points above/below an average leaguer — shooting volume, DD and TW included);{" "}
         <strong>30D</strong> and{" "}
         <strong>15D</strong> are the same score over the last 30 and 15 days, and the{" "}
         <strong>Δ</strong> columns are those minus the season: positive = heating up.{" "}
@@ -293,7 +287,7 @@ export default function PlayerValueView({
         {current
           ? `${seasonLabel(season)} counts only games played this season — a player who has not played yet is not listed.`
           : `${seasonLabel(season)} as it stood at the end of that season.`}
-      </p>
+      </p>}
     </>
   );
 }

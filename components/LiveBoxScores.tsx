@@ -29,7 +29,7 @@ export default function LiveBoxScores({
   teamId: number;
   live?: boolean;
   stats: string[];
-  /** A points league's columns (lib/format.ts boxColumns). */
+  /** Another format's columns (lib/format.ts boxColumns). */
   columns?: string[];
   youName: string;
   oppName: string;

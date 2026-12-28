@@ -108,10 +108,19 @@ export const STAT_GROUPS: Array<{ title: string; stats: StatSpec[] }> = [
   },
 ];
 
-/** The bars for a format: a points league adds fantasy points a game under Value. */
+/** Whether a category format scores a bar; the "other" value is double-doubles and team wins. */
+const scoresIn = (format: LeagueFormat, key: string): boolean => {
+  const cats = format.categories ?? [];
+  if (key === "OTHER") return cats.some((c) => c === "DD" || c === "TD" || c === "TW");
+  return ["VALUE", "OFF", "DEF"].includes(key) || cats.includes(key);
+};
+
+/** The bars for a format: only what it scores. */
 export const statGroups = (format?: LeagueFormat): typeof STAT_GROUPS =>
-  format?.kind !== "points"
+  !format
     ? STAT_GROUPS
+    : format.kind !== "points"
+    ? STAT_GROUPS.map((g) => ({ ...g, stats: g.stats.filter((s) => scoresIn(format, s.key)) })).filter((g) => g.stats.length)
     : [
         { title: "Fantasy points", stats: [{ key: "FPTS", label: "Per Game" }] },
         {

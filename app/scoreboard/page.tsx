@@ -317,7 +317,7 @@ export default async function Page({
                 teamId={me.id}
                 live={liveOn}
                 stats={league.stats}
-                columns={league.format?.kind === "points" ? boxColumns(league.format.weights ?? {}) : undefined}
+                columns={boxColumns(league.format, league.categories)}
                 youName={r.youName}
                 oppName={r.oppName}
                 snapshotYou={you.current}

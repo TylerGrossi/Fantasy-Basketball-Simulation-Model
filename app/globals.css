@@ -9446,3 +9446,4 @@ td.fs-none { color: var(--line-strong); }
 .gd-sheet-dash { color: var(--ink-3); }
 .lu-totals-names .lu-total-row { grid-template-columns: minmax(0, 1fr) auto; }
 .lu-totals-names .lu-total-l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { .pr-k + td { white-space: normal; } }

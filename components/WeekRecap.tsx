@@ -197,7 +197,7 @@ export function buildWeekRecap({
     </>
   );
 
-  const columns = league.format?.kind === "points" ? boxColumns(league.format.weights ?? {}) : undefined;
+  const columns = boxColumns(league.format, league.categories);
   const lines = (id: number) => box?.periods[String(period)]?.[String(id)] ?? [];
 
   return {

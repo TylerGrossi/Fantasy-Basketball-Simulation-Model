@@ -1443,7 +1443,13 @@ export function systemInstruction(
     "rookies. Only call a player a rookie when a tool marks him '(rookie)' or shows 0 " +
     "years of experience; otherwise use the experience the tool reports, never memory.\n\n" +
     APP_TOUR +
-    "TRADE REALISM - this matters. Fantasy value is a z-score, but real trades are NOT " +
+    (format ? "There is no History section in this league. " : "") +
+    (format?.kind === "points"
+      ? "Every page above runs on fantasy points here: the player card shows fantasy points a game and which stats they come from, and nothing is shown by category.\n\n"
+      : format?.kind === "roto"
+        ? "There are no weekly matchup, schedule or playoff pages here: Power Rankings has the points race and each team's chance to finish first.\n\n"
+        : "") +
+    `TRADE REALISM - this matters. Fantasy value is ${format?.kind === "points" ? "points a game" : "a z-score"}, but real trades are NOT ` +
     "just about matching total value. Elite, top-tier players (roughly the top ~15-20 in " +
     "the league, and especially the top 5) carry a large scarcity PREMIUM: their owner " +
     "will almost never trade them for a package of two or more clearly lesser players, " +

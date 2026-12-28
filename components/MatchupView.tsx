@@ -114,6 +114,8 @@ export default function MatchupView({
   const t = words(league);
   const total = pointsIndex(league);
   const oneGame = !!league.format?.oneGame;
+  // Four figures read better whole; a one-game score keeps its half points.
+  const big = (v: number) => (oneGame ? v.toFixed(1) : Math.round(v).toLocaleString("en-US"));
 
   if (!hasGamesLeft) {
     // No games remain: probability would be theatre. Show the finished result instead —
@@ -147,8 +149,8 @@ export default function MatchupView({
       <div className="metrics">
         {t.points ? (
           <>
-            <PairMetric label={t.expected} you={youMoments.mu[total].toFixed(1)} opp={oppMoments.mu[total].toFixed(1)} />
-            <PairMetric label="Points so far" you={live.you[total].toFixed(1)} opp={live.opp[total].toFixed(1)} />
+            <PairMetric label={t.expected} you={big(youMoments.mu[total])} opp={big(oppMoments.mu[total])} />
+            <PairMetric label="Points so far" you={big(live.you[total])} opp={big(live.opp[total])} />
           </>
         ) : (
           <>

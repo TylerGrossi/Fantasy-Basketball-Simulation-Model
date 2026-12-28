@@ -84,7 +84,7 @@ export default function FormatPicker({ format, leagueName, error }: { format?: L
             setFound(null);
             setNote("");
           }}
-          placeholder="ESPN points, 9-category, Sleeper link or username"
+          placeholder="Format or Sleeper link"
           aria-label="Find a league or scoring format"
         />
         <button type="submit" className="chip chip-on" disabled={searching || !q.trim()}>

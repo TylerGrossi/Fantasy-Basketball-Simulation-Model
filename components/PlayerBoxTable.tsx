@@ -54,14 +54,14 @@ export function PlayerBoxTable({
    * either way are tinted; a column missing from the map is left plain.
    */
   heat?: Record<string, Record<string, number>>;
-  /** A points league's columns (lib/format.ts boxColumns). */
+  /** Another format's columns (lib/format.ts boxColumns). */
   columns?: string[];
 }) {
   // Biggest scorer first — the order the table had before it was sortable.
   // A points league leads with each player's fantasy points.
   const points = stats.includes("FPTS");
-  const cols = (points ? (columns ?? ["FPTS", ...BOX_COLS]) : [...BOX_COLS]) as BoxCol[];
-  const [sort, setSort] = useState<{ key: SortKey; dir: Dir }>({ key: points ? "FPTS" : "PTS", dir: "desc" });
+  const cols = (columns ?? (points ? ["FPTS", ...BOX_COLS] : [...BOX_COLS])) as BoxCol[];
+  const [sort, setSort] = useState<{ key: SortKey; dir: Dir }>({ key: points ? "FPTS" : cols.includes("PTS") ? "PTS" : cols[0], dir: "desc" });
 
   const at = (l: BoxLine, stat: string) => l.v?.[stats.indexOf(stat)] ?? 0;
 

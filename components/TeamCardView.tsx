@@ -83,7 +83,7 @@ const POINT_GROUPS: Array<{ title: string; cats: string[] }> = [
 ];
 const POINT_LABEL: Record<string, string> = {
   AVG: "Average Week", HIGH: "Best Week", LOW: "Worst Week", FPG: "Points per Game",
-  START: "Starters FP/G", BENCH: "Bench FP/G", GUARDS: "Best Guards FP/G", FORWARDS: "Best Forwards FP/G", CENTERS: "Best Center FP/G",
+  START: "Starters FP/G", BENCH: "Bench FP/G", GUARDS: "Guards FP/G", FORWARDS: "Forwards FP/G", CENTERS: "Center FP/G",
 };
 export const POINT_ROWS = POINT_GROUPS.flatMap((g) => g.cats);
 
@@ -137,7 +137,7 @@ export default function TeamCardView({
   );
   const byCat = new Map([...valueRanks, ...ranks].map((r) => [r.cat, r]));
   const grouped = points ? POINT_GROUPS.map((g) => ({ ...g, cats: g.cats.filter((k) => team?.season[k] != null) })).filter((g) => g.cats.length) : [
-    { title: "Value", cats: VALUE_KEYS.filter((k) => team?.[basis][k] != null) },
+    { title: "Value", cats: VALUE_KEYS.filter((k) => team?.[basis][k] != null && (k !== "OTHER" || categories.includes("DD") || categories.includes("TW"))) },
     ...GROUPS.map((g) => ({ ...g, cats: g.cats.filter((c) => categories.includes(c)) })),
     {
       title: "Other",
@@ -374,7 +374,7 @@ function CategoryBar({ r, lower, basis }: { r: CatRank; lower: boolean; basis: B
 function formatCat(cat: string, v: number | null, basis: Basis): string {
   if (v == null) return "—";
   if (VALUE_KEYS.includes(cat)) return `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
-  if (POINT_LABEL[cat]) return v.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  if (POINT_LABEL[cat]) return Math.abs(v) >= 500 ? Math.round(v).toLocaleString("en-US") : v.toFixed(1);
   if (cat.endsWith("%")) return `${(v * 100).toFixed(1)}%`;
   return basis === "season" ? Math.round(v).toLocaleString() : v.toFixed(1);
 }
