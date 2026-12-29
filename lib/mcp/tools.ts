@@ -273,8 +273,10 @@ async function getSeasonOdds(a: Args) {
   };
 }
 /** The seed he finishes on most often, among the seeds (missing the playoffs is its own number). */
-const mostLikely = (seeds: Record<string, number>) =>
-  Object.entries(seeds).filter(([k]) => k !== "no_playoffs").sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
+const mostLikely = (seeds: Record<string, number>) => {
+  const best = Object.entries(seeds).filter(([k, v]) => k !== "no_playoffs" && v > 0).sort((x, y) => y[1] - x[1])[0];
+  return best?.[0] ?? null;
+};
 
 async function getStreamers(a: Args) {
   const s = await scopeOf(a);
