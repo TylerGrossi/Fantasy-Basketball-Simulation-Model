@@ -23,6 +23,7 @@ import { preparePlan } from "../planner";
 import { seedFor } from "../liveFormat";
 import { etDate } from "../dates";
 import { TEAM_BASE } from "../sleeperIds";
+import { slotLines } from "../formatLeague";
 
 export class ToolError extends Error {}
 
@@ -165,7 +166,13 @@ export async function weekOf(s: Scope): Promise<Week> {
   const r = resolveMatchup(league, team.id);
   if (!r) throw new ToolError(`${team.name} has no matchup in week ${league.period}${league.seasonOver ? " (the season is over)" : ""}.`);
   const seed = league.format?.platform === "sleeper" ? null : await seedFor(league, league.period, team.id);
-  const live = seed ? liveOf(seed, r.matchup, r.isHome) : snapshotLive(r.matchup, r.isHome);
+  // No live feed: the export's lineups (who is on IR), as the export's own season engine
+  // reads them (lib/formatLeague.ts withOdds), rather than nobody on IR.
+  const live = seed
+    ? liveOf(seed, r.matchup, r.isHome)
+    : league.format?.platform === "sleeper"
+      ? snapshotLive(r.matchup, r.isHome)
+      : snapshotLive(r.matchup, r.isHome, { you: slotLines(league, team.name), opp: slotLines(league, r.oppName) });
   const today = etDate();
   const sides = projectedSides(league, r.matchup, r.isHome, live, today);
   const youMoments = sideMoments(sides.you, live.you);
