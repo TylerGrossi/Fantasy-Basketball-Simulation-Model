@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import type { LeagueData } from "@/lib/league";
 import { useSettings } from "@/lib/useSettings";
 import { TEAM_COOKIE } from "@/lib/teamCookie";
-import { DEFAULT_TEAM_NAME } from "@/lib/defaultTeam";
+import { defaultTeam } from "@/lib/defaultTeam";
 import { FORMAT_COOKIE } from "@/lib/format";
 import { TEAM_BASE } from "@/lib/sleeperIds";
 import FormatPicker from "./FormatPicker";
@@ -79,15 +79,10 @@ export default function SettingsView({
         aria-label="Team"
         style={{ minWidth: 260 }}
       >
-        {/* The app's real default is DEFAULT_TEAM_NAME, not the first team in the export
-            — this said "Default (Born In The Darkness)" while every page was in fact
-            analysing VJ Maxx. Falls back to the first team only if that name is not in
-            this league, which is the same order resolveTeam uses. */}
+        {/* The same default resolveTeam uses, so the label names the team the pages show. */}
         <option value="">
           Default (
-          {league.teams.find((t) => t.name.trim() === DEFAULT_TEAM_NAME)?.name.trim() ??
-            league.teams[0]?.name ??
-            "—"}
+          {defaultTeam(league)?.name.trim() ?? "—"}
           )
         </option>
         {league.teams.map((t) => (

@@ -417,12 +417,10 @@ export async function loadArchivedPools(current: number): Promise<ArchivedPool[]
 }
 
 /**
- * Which team is "yours" — read from the team cookie, falling back to the export's
- * default. Async because it touches request headers; see lib/team.ts for why a cookie
- * rather than localStorage.
+ * Which team is "yours" — read from the team cookie, falling back to the default
+ * manager's team. Async because it touches request headers; see lib/team.ts for why a
+ * cookie rather than localStorage.
  */
-export { DEFAULT_TEAM_NAME as DEFAULT_TEAM } from "./team";
-
 export async function myTeam(league: LeagueData): Promise<Team> {
   return resolveTeam(league);
 }

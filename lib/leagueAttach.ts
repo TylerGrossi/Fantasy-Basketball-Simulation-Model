@@ -15,7 +15,7 @@ export function normaliseLeague(raw: LeagueData, avail: AvailabilityData | null)
   // render an empty page — defaults make a stale file degrade instead of failing.
   return {
     ...raw,
-    teams: raw.teams ?? [],
+    teams: teamsWithManagers(raw),
     matchups: raw.matchups ?? [],
     freeAgents: raw.freeAgents ?? [],
     seasonData: raw.seasonData ?? {},
@@ -24,6 +24,22 @@ export function normaliseLeague(raw: LeagueData, avail: AvailabilityData | null)
     availabilityReturn: returnDates(avail),
     eligibility: rosteredEligibility(raw),
   };
+}
+
+/**
+ * Each team with its manager's name. The export only carries managers on the Schedule rows,
+ * against the OPPONENT ("@ Josh Hart's Thumb (88-61-1)"), so read each team's off the weeks
+ * other teams play it.
+ */
+function teamsWithManagers(raw: LeagueData): LeagueData["teams"] {
+  const managers = new Map<string, string>();
+  for (const rows of Object.values(raw.seasonData?.schedules ?? {})) {
+    for (const r of rows) {
+      const name = r.opponent.replace(/^@ /, "").replace(/ \([\d-]+\)$/, "").trim();
+      if (r.manager) managers.set(name, r.manager);
+    }
+  }
+  return (raw.teams ?? []).map((t) => ({ ...t, manager: managers.get(t.name.trim()) }));
 }
 
 /** Future weeks' chances per player (AvailabilityPlayer.ahead). */
