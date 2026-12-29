@@ -64,10 +64,12 @@ const pct = (p: number) => r1(p * 100);
 const str = (a: Args, k: string) => String(a[k] ?? "").trim();
 const list = (a: Args, k: string): string[] =>
   Array.isArray(a[k]) ? (a[k] as unknown[]).map((x) => String(x).trim()).filter(Boolean) : str(a, k) ? str(a, k).split(",").map((s) => s.trim()) : [];
+/** Players never to drop: the call's own list, else the site's saved Protected players. */
+const keepOf = (a: Args, s: Scope): string[] => (a.keep !== undefined ? list(a, "keep") : s.saved?.untouchables ?? []);
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 const LEAGUE = { type: "string", description: LEAGUE_HELP };
-const TEAM = { type: "string", description: "Your team's name in that league. Default: the owner's team (ESPN league), or the roster in \"sleeper:<id>:<roster>\". In a Sleeper league with no roster given, ask which team is theirs." };
+const TEAM = { type: "string", description: "Your team's name in that league. Default: the team saved in the site's Settings (ESPN league), or the roster in \"sleeper:<id>:<roster>\". In a Sleeper league with no roster given, ask which team is theirs." };
 const scoped = (props: Record<string, unknown> = {}, required: string[] = []) => ({
   type: "object",
   properties: { league: LEAGUE, team: TEAM, ...props },
@@ -111,7 +113,7 @@ function outcomeOut(l: LeagueData, o: MatchupOutcome) {
 
 /** Banked totals in the league's categories (or points and the stats that score). */
 function totalsOut(l: LeagueData, v: number[]) {
-  return Object.fromEntries(l.categories.map((c) => [c, r2(categoryValue(l.stats, v, c))]));
+  return Object.fromEntries(l.categories.map((c) => [c, c.endsWith("%") ? Math.round(categoryValue(l.stats, v, c) * 1000) / 1000 : r2(categoryValue(l.stats, v, c))]));
 }
 
 function findPool(l: LeagueData, raw: string): PoolPlayer {
@@ -279,10 +281,11 @@ async function getStreamers(a: Args) {
   const l = s.league;
   noWeekly(l);
   const w0 = await weekOf(s);
-  const openSpot = a.open_spot === true;
+  const openSpot = typeof a.open_spot === "boolean" ? a.open_spot : !!s.saved?.hasOpenSpot;
   const w = withOpenSpot(l, w0, openSpot ? 1 : 0);
   const t = words(l);
-  const keep = new Set([...list(a, "keep"), ...w.ir]);
+  const yours = keepOf(a, s);
+  const keep = new Set([...yours, ...w.ir]);
   const mode = str(a, "mode") === "week" ? "week" : "safe";
   const limit = Math.max(1, Math.min(Number(a.limit ?? 10) || 10, 25));
   if (!l.weekSchedule || !w.win.dates.length) {
@@ -332,7 +335,7 @@ async function getStreamers(a: Args) {
     win_chance_now_pct: pct(baseWin),
     days_a_move_can_change: w.win.dates,
     drop_rule: mode === "safe" ? "Keep my season safe: only drops that cost nothing over the rest of the season" : "This week only: any unprotected drop",
-    never_dropped: { yours: list(a, "keep"), on_ir: [...w.ir] },
+    never_dropped: { yours, on_ir: [...w.ir], ...(a.keep === undefined && s.saved ? { from: "your saved Settings" } : {}) },
     pickups: rows.slice(0, limit),
     more: Math.max(0, rows.length - limit),
   };
@@ -342,9 +345,10 @@ async function planWeek(a: Args) {
   const s = await scopeOf(a);
   const l = s.league;
   noWeekly(l);
-  const openSpot = a.open_spot === true;
+  const openSpot = typeof a.open_spot === "boolean" ? a.open_spot : !!s.saved?.hasOpenSpot;
   const w = withOpenSpot(l, await weekOf(s), openSpot ? 1 : 0);
   if (!w.win.dates.length) return { ...about(s), moves: [], note: "No days left this week that a move can still change." };
+  const yours = keepOf(a, s);
   const oneGame = !!l.format?.oneGame;
   const objective = oneGame || str(a, "objective") !== "games" ? "cats" : "games";
   const horizon: PlanHorizon = str(a, "horizon") === "week" ? "week" : "season";
@@ -360,7 +364,7 @@ async function planWeek(a: Args) {
   const moves = optimizePlan(w.prep, [], {
     objective,
     maxMoves,
-    protect: new Set(list(a, "keep")),
+    protect: new Set(yours),
     horizon,
     longTerm: lt,
   });
@@ -373,6 +377,7 @@ async function planWeek(a: Args) {
     objective: objective === "games" ? "most games started" : t.points ? "most projected points" : "most expected categories",
     drop_rule: horizon === "season" ? "Long term: drop only for a pickup at least as good long term" : "This week only: anyone unprotected can go",
     adds_allowed: noLimit ? "no limit" : maxMoves,
+    never_dropped: yours,
     ...(acq ? { adds_used_this_week: `${acq.used} of ${acq.max}` } : {}),
     moves: after.applied.map((m: PlannedMove) => ({
       date: m.date,
@@ -395,7 +400,7 @@ async function getLineup(a: Args) {
     if (!w.sides.you.players.some((p) => p.week)) throw new ToolError("This league's export has no lock-in lines for the week yet.");
     return {
       ...about(s),
-      rule: "One counted game per starter this week. Lock a game when it beats lock_at: what his remaining games are worth.",
+      rule: "One counted game per starter this week. Lock a game that scores at least lock_at; below it, waiting is worth more.",
       players: w.sides.you.players
         .filter((p) => p.week)
         .sort((x, y) => (y.week!.exp ?? 0) - (x.week!.exp ?? 0))
@@ -403,11 +408,12 @@ async function getLineup(a: Args) {
           name: p.name,
           nba_team: p.nbaTeam,
           status: p.status,
-          starting: p.week!.starting,
+          // As components/PointsWeek.tsx.
+          call: !p.week!.starting ? "Sit" : p.week!.banked > 0 && p.week!.banked >= p.week!.exp ? "Lock" : p.week!.banked ? "Wait" : "Start",
           banked_points: r1(p.week!.banked),
           games_left: p.week!.games,
           expected_points: r1(p.week!.exp),
-          lock_at: r1(p.week!.lockAt),
+          lock_at: !p.week!.games ? null : p.week!.games === 1 ? "last game" : r1(p.week!.lockAt),
         })),
     };
   }
@@ -651,8 +657,8 @@ export const TOOLS: ToolDef[] = [
     description: "The best free-agent pickups for this week, each with the drop that makes room, the days he plays and starts, what he adds (starts and expected categories, or projected points) and your win chance after the move. By default a drop must cost nothing over the rest of the season.",
     inputSchema: scoped({
       mode: { type: "string", enum: ["safe", "week"], description: "safe (default): keep the season safe; week: best for this week, any unprotected drop." },
-      keep: { type: "array", items: { type: "string" }, description: "Players never to drop." },
-      open_spot: { type: "boolean", description: "You have an open roster spot, so a pickup needs no drop." },
+      keep: { type: "array", items: { type: "string" }, description: "Players never to drop. Default: the Protected players saved in the site's Settings." },
+      open_spot: { type: "boolean", description: "You have an open roster spot, so a pickup needs no drop. Default: the site's saved setting." },
       days: { type: "array", items: { type: "string" }, description: "Only pickups who play every one of these dates (YYYY-MM-DD)." },
       limit: { type: "integer", description: "Rows to return, 1-25 (default 10)." },
     }),
@@ -666,8 +672,8 @@ export const TOOLS: ToolDef[] = [
       objective: { type: "string", enum: ["cats", "games"], description: "cats (default): most expected categories or points; games: most games started." },
       horizon: { type: "string", enum: ["season", "week"], description: "season (default): drop only for a pickup at least as good long term; week: anyone unprotected." },
       max_moves: { type: "integer", description: "Adds the plan may use. Default: your adds left this week." },
-      keep: { type: "array", items: { type: "string" }, description: "Players never to drop." },
-      open_spot: { type: "boolean", description: "You have an open roster spot." },
+      keep: { type: "array", items: { type: "string" }, description: "Players never to drop. Default: the Protected players saved in the site's Settings." },
+      open_spot: { type: "boolean", description: "You have an open roster spot. Default: the site's saved setting." },
     }),
     run: planWeek,
   },

@@ -69,7 +69,55 @@ export function findTeam(league: LeagueData, raw: unknown): Team | null {
   throw new ToolError(`No team called "${raw}". Teams: ${league.teams.map((t) => t.name).join(", ")}.`);
 }
 
+/** The site's saved Settings (app/api/sync/route.ts): the owner's team, protected players, open spot. */
+export interface Saved {
+  teamName: string;
+  untouchables: string[];
+  hasOpenSpot: boolean;
+}
+
+const KV_URL = process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL;
+const KV_TOKEN = process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN;
+const savedCache = new Map<string, { at: number; value: Promise<Saved | null> }>();
+
+/**
+ * The Settings the site has saved for this league, read the way /api/sync serves them to the
+ * pages (key `settings`, or `settings:<sleeper league>`), so a tool protects the same players
+ * and analyses the same team as the site does for its owner. Null without the store.
+ */
+export function savedSettings(choice: FormatChoice): Promise<Saved | null> {
+  if (!KV_URL || !KV_TOKEN) return Promise.resolve(null);
+  const key = `fbb:settings${choice.type === "sleeper" ? `:${choice.leagueId}` : ""}`;
+  const hit = savedCache.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.value;
+  const value = (async () => {
+    try {
+      const res = await fetch(KV_URL, {
+        method: "POST",
+        headers: { authorization: `Bearer ${KV_TOKEN}`, "content-type": "application/json" },
+        body: JSON.stringify(["GET", key]),
+        cache: "no-store",
+        signal: AbortSignal.timeout(2_000),
+      });
+      const { result } = (await res.json()) as { result: unknown };
+      const raw = typeof result === "string" ? (JSON.parse(result) as Partial<Saved>) : null;
+      if (!raw) return null;
+      return {
+        teamName: String(raw.teamName ?? ""),
+        untouchables: Array.isArray(raw.untouchables) ? raw.untouchables.map(String) : [],
+        hasOpenSpot: raw.hasOpenSpot === true,
+      };
+    } catch {
+      return null;
+    }
+  })();
+  savedCache.set(key, { at: Date.now(), value });
+  return value;
+}
+
 export interface Scope {
+  /** The site's saved Settings, when they are for this team. */
+  saved?: Saved | null;
   league: LeagueData;
   team: Team;
   /** What the league argument resolved to, for the answer's header. */
@@ -85,10 +133,12 @@ export interface Scope {
  */
 export async function scopeOf(args: Record<string, unknown>): Promise<Scope> {
   const choice = choiceOf(args.league);
+  const saved = await savedSettings(choice);
+  const savedTeam = (l: LeagueData) => (saved?.teamName ? l.teams.find((t) => t.name.trim() === saved.teamName.trim()) : undefined);
   if (choice.type === "home") {
     const league = await loadHome();
-    const team = findTeam(league, args.team) ?? homeDefault(league);
-    return { league, team, choice };
+    const team = findTeam(league, args.team) ?? savedTeam(league) ?? homeDefault(league);
+    return { league, team, choice, saved: mine(saved, team, savedTeam(league) ?? homeDefault(league)) };
   }
   if (choice.type === "sleeper") {
     let league = await loadFormat(choice);
@@ -96,21 +146,29 @@ export async function scopeOf(args: Record<string, unknown>): Promise<Scope> {
     const wanted = findTeam(league, args.team);
     const rosterId = wanted ? wanted.id - TEAM_BASE : choice.rosterId;
     if (rosterId != null && rosterId !== choice.rosterId) {
-      const mine: FormatChoice = { ...choice, rosterId };
-      league = await loadFormat(mine);
+      const picked: FormatChoice = { ...choice, rosterId };
+      league = await loadFormat(picked);
       failed(league);
-      return { league, team: pickSleeper(league), choice: mine };
+      return { league, team: pickSleeper(league), choice: picked, saved };
     }
-    return { league, team: pickSleeper(league), choice, guessed: rosterId == null };
+    return { league, team: pickSleeper(league), choice, guessed: rosterId == null, saved: rosterId == null ? null : saved };
   }
   // A preset or manual format over the ESPN league: the team decides whose week is
   // simulated first (lib/formatLeague.ts withOdds), so it is resolved on the site's league.
   const home = await loadHome();
-  const team = findTeam(home, args.team) ?? homeDefault(home);
+  const team = findTeam(home, args.team) ?? savedTeam(home) ?? homeDefault(home);
   const league = await loadFormat(choice, team.id);
   failed(league);
-  return { league, team: league.teams.find((t) => t.id === team.id) ?? team, choice };
+  return {
+    league,
+    team: league.teams.find((t) => t.id === team.id) ?? team,
+    choice,
+    saved: mine(saved, team, savedTeam(home) ?? homeDefault(home)),
+  };
 }
+
+/** Saved Settings belong to the owner's team: other teams get none of his protected players. */
+const mine = (saved: Saved | null, team: Team, owners: Team) => (saved && team.id === owners.id ? saved : null);
 
 const pickSleeper = (league: LeagueData) =>
   league.teams.find((t) => t.id === league.format?.teamId) ?? league.teams[0];
