@@ -332,7 +332,7 @@ async function getStreamers(a: Args) {
     win_chance_now_pct: pct(baseWin),
     days_a_move_can_change: w.win.dates,
     drop_rule: mode === "safe" ? "Keep my season safe: only drops that cost nothing over the rest of the season" : "This week only: any unprotected drop",
-    protected: [...keep],
+    never_dropped: { yours: list(a, "keep"), on_ir: [...w.ir] },
     pickups: rows.slice(0, limit),
     more: Math.max(0, rows.length - limit),
   };
@@ -392,6 +392,7 @@ async function getLineup(a: Args) {
   const w = await weekOf(s);
   if (l.format?.oneGame) {
     // Lock-In: each starter counts one game. The rows carry the week as it counts (lib/oneGame.ts).
+    if (!w.sides.you.players.some((p) => p.week)) throw new ToolError("This league's export has no lock-in lines for the week yet.");
     return {
       ...about(s),
       rule: "One counted game per starter this week. Lock a game when it beats lock_at: what his remaining games are worth.",

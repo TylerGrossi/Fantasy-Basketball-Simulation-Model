@@ -78,6 +78,31 @@ If every page suddenly 500s with `Cannot find module './331.js'`, a `next dev` a
 
 ---
 
+## Ask FBBSim in Claude (MCP)
+
+FBBSim runs a read-only MCP server with 12 tools: league and format, standings, matchup win chance (this week live, or any future week), playoff and title odds, streamers, the week planner, lineup, trades, players, rosters, weekly recap and schedule. Each tool takes `league` (empty for the site's own ESPN league, a Sleeper league ID, or a preset such as `espn-points`) and `team`, and answers in that league's format: points, categories or roto.
+
+**Server address:** `https://fbbsim.vercel.app/api/mcp`
+
+### Claude app (web, desktop, phone)
+
+1. On claude.ai open **Settings > Connectors** and click **Add custom connector**.
+2. Name: `FBBSim`. URL: `https://fbbsim.vercel.app/api/mcp`. Leave the advanced (OAuth) fields empty: it needs no sign-in.
+3. Click **Add**. It should list 12 tools. Switch **FBBSim** on in a chat's tools menu.
+4. Ask something like "What's my win chance this week?" or, for a Sleeper league, "In Sleeper league 123..., who should I stream for LeBallers?"
+
+### Claude Code
+
+```bash
+claude mcp add --transport http fbbsim https://fbbsim.vercel.app/api/mcp
+```
+
+### Notes
+
+- Limit: 120 tool calls an hour per connection. Preview deployments sit behind Vercel login, so only production works.
+- Check one tool in a browser: `/api/mcp?tool=get_matchup&args={"league":"espn-points"}`.
+- Code: `app/api/mcp/route.ts`, `lib/mcp/` (server, tools, league context).
+
 ## Configuration
 
 ESPN credentials and the default team live in [config.py](engine/config.py) - not in the UI:
