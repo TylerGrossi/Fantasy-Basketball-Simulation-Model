@@ -81,10 +81,14 @@ export async function formatChoice(): Promise<FormatChoice> {
 const formatCache = new Map<string, { at: number; value: Promise<LeagueData> }>();
 const FORMAT_CACHE_MAX = 8;
 
-export async function loadFormat(choice: Exclude<FormatChoice, { type: "home" }>): Promise<LeagueData> {
+export async function loadFormat(
+  choice: Exclude<FormatChoice, { type: "home" }>,
+  /** Your team in the ESPN league, when the caller knows it (the MCP server); else the cookie's. */
+  viewerId?: number
+): Promise<LeagueData> {
   const base = await loadHome();
   const day = etDate();
-  const viewer = choice.type === "sleeper" ? 0 : (await resolveTeam(base)).id;
+  const viewer = choice.type === "sleeper" ? 0 : (viewerId ?? (await resolveTeam(base)).id);
   const id = choice.type === "sleeper" ? `sleeper:${choice.leagueId}:${choice.rosterId}` : JSON.stringify(choice.format);
   const key = `${base.generatedAt}|${day}|${viewer}|${id}`;
   const ttl = choice.type === "sleeper" ? 60_000 : 30 * 60_000;
@@ -148,6 +152,26 @@ export async function loadBoxScores(): Promise<BoxScores | null> {
   }
   const league = await pickedLeague();
   if (!league) return box;
+  return boxScoresIn(league, box);
+}
+
+/** The box scores as `league` scores them (the MCP server passes its league; pages use the cookie's). */
+export async function boxScoresFor(league: LeagueData): Promise<BoxScores | null> {
+  if (!league.format) return loadHomeBoxScores();
+  if (league.format.platform === "sleeper") return countedScores.get(league) ?? null;
+  const box = await loadHomeBoxScores();
+  return box && boxScoresIn(league, box);
+}
+
+async function loadHomeBoxScores(): Promise<BoxScores | null> {
+  try {
+    return await readJson<BoxScores>(dataFile("boxscores.json"));
+  } catch {
+    return null;
+  }
+}
+
+function boxScoresIn(league: LeagueData, box: BoxScores): BoxScores | null {
   if (league.format!.platform === "sleeper") return countedScores.get(league) ?? null; // its own, not ESPN's
   return withLinePoints(box, league, false);
 }
@@ -208,6 +232,23 @@ export async function loadGameLogs(): Promise<GameLogs | null> {
   const league = await pickedLeague();
   if (!logs || !league) return logs;
   return league.format!.platform === "sleeper" ? null : withLinePoints(logs, league, true);
+}
+
+/** loadGameLogs for a given league rather than the cookie's. */
+export async function gameLogsFor(league: LeagueData): Promise<GameLogs | null> {
+  const logs = await loadHomeGameLogs();
+  if (!logs || !league.format) return logs;
+  return league.format.platform === "sleeper" ? null : withLinePoints(logs, league, true);
+}
+
+/** loadPredictions for a given league: forecasts were only logged for the site's own. */
+export async function predictionsFor(league: LeagueData): Promise<PreWeekLog | null> {
+  if (league.format) return null;
+  try {
+    return await readJson<PreWeekLog>(dataFile("predictions.json"));
+  } catch {
+    return null;
+  }
 }
 
 async function loadHomeGameLogs(): Promise<GameLogs | null> {
