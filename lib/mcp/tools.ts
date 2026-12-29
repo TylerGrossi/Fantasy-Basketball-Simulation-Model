@@ -24,7 +24,6 @@ import type { LeagueData, PlayerRow, PoolPlayer } from "../league";
 import {
   categoryValue,
   expectedText,
-  formatValue,
   periodLabel,
   playerExpectedGames,
   scheduledGames,
@@ -165,7 +164,7 @@ async function getLeague(a: Args) {
     league_name: l.leagueName ?? null,
     roster_slots: l.rosterSlots ?? null,
     regular_season_weeks: l.regularSeasonWeeks ?? null,
-    weekly_adds: l.format?.weeklyAdds === undefined ? "ESPN league's limit" : l.format.weeklyAdds ?? "no limit",
+    weekly_adds: l.format?.weeklyAdds === undefined ? "ESPN league's limit" : (l.format?.weeklyAdds ?? "no limit"),
     teams: l.teams.map((t) => ({ name: t.name, abbrev: t.abbrev, record: `${t.wins}-${t.losses}-${t.ties}`, standing: t.standing })),
     pages_this_format_skips: isRoto(l) ? ["matchup", "streamers", "planner", "lineup", "recap", "playoff odds"] : [],
   };
@@ -310,7 +309,7 @@ async function getStreamers(a: Args) {
       const e = evaluatePlan(w.prep, [{ id: "", kind: "add", date: first, add: r.add.name, drop: r.drop?.name ?? null }]);
       const me = e.rows.find((x) => x.name === r.add.name);
       const plays = [...(me?.playing ?? [])].sort();
-      return {
+      const row: Record<string, unknown> & { plays_on: string[]; win_chance_pct: number; gain: number } = {
         add: r.add.name,
         nba_team: r.add.nbaTeam,
         drop: r.drop?.name ?? (openSpot ? "open roster spot" : null),
@@ -320,10 +319,14 @@ async function getStreamers(a: Args) {
           ? { fantasy_points_per_game: r1(r.add.avg[f] ?? 0), projected_points_gained: r1(e.expectedCats - base.expectedCats) }
           : { starts_gained: e.started - base.started, expected_categories_gained: r2(e.expectedCats - base.expectedCats) }),
         win_chance_pct: pct(matchupOutcome(l, e.moments, w.oppMoments).win),
+        gain: t.points ? e.expectedCats - base.expectedCats : e.started - base.started,
       };
+      return row;
     })
     .filter((r) => [...day].every((d) => r.plays_on.includes(d)))
-    .sort((x, y) => y.win_chance_pct - x.win_chance_pct || (t.points ? (y.projected_points_gained ?? 0) - (x.projected_points_gained ?? 0) : (y.starts_gained ?? 0) - (x.starts_gained ?? 0)));
+    // As the page sorts by default: win chance, then what he adds.
+    .sort((x, y) => y.win_chance_pct - x.win_chance_pct || y.gain - x.gain)
+    .map(({ gain: _gain, ...r }) => r);
   return {
     ...about(s),
     win_chance_now_pct: pct(baseWin),
