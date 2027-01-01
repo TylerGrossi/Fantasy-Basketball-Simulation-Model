@@ -1,5 +1,6 @@
 import { createToolRunner, systemInstruction, TOOL_DECLARATIONS } from "@/lib/agentTools";
 import { runAgent, apiKey, usageSnapshot, webSearch, type Content } from "@/lib/gemini";
+import { isOwner } from "@/lib/owner";
 import { loadAvailability, loadConsistency, loadLeague, myTeam } from "@/lib/loadLeague";
 
 /**
@@ -58,6 +59,8 @@ interface ChatMessage {
 }
 
 export async function POST(req: Request) {
+  // Every turn spends the owner's Gemini quota.
+  if (!(await isOwner())) return Response.json({ error: "This page is private." }, { status: 403 });
   if (!apiKey()) {
     return Response.json(
       { error: "GEMINI_API_KEY is not set on the server." },

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isOwner } from "@/lib/owner";
 
 /**
  * CROSS-DEVICE SYNC (owner, 2026-10-29): the Week Planner's plan and the Settings (the
@@ -10,7 +11,9 @@ import { NextResponse } from "next/server";
  * (older Upstash setups: `UPSTASH_REDIS_REST_URL` / `_TOKEN`); both are read. Without
  * them the route answers `{configured: false}` and the app behaves exactly as before.
  *
- * Single owner, no logins: the only keys accepted are `settings` and
+ * The owner's devices only (lib/owner.ts). Everyone else is told `{configured: false}`, so
+ * their Settings and plans stay in their own browser and they can neither read nor overwrite
+ * his. The only keys accepted are `settings` and
  * `plan:<season>:<period>:<teamId>` (plus a Sleeper league id or format on the end when
  * another league format is picked), values are capped in size, and plans expire after
  * 30 days so old weeks clean themselves up.
@@ -42,7 +45,7 @@ function badKey(key: string | null): key is null {
 }
 
 export async function GET(request: Request) {
-  if (!URL_ || !TOKEN) return NextResponse.json({ configured: false });
+  if (!URL_ || !TOKEN || !(await isOwner())) return NextResponse.json({ configured: false });
   const key = new URL(request.url).searchParams.get("key");
   if (badKey(key)) return NextResponse.json({ error: "bad key" }, { status: 400 });
   try {
@@ -57,7 +60,7 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  if (!URL_ || !TOKEN) return NextResponse.json({ configured: false });
+  if (!URL_ || !TOKEN || !(await isOwner())) return NextResponse.json({ configured: false });
   const key = new URL(request.url).searchParams.get("key");
   if (badKey(key)) return NextResponse.json({ error: "bad key" }, { status: 400 });
   const text = await request.text();

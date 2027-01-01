@@ -1,4 +1,5 @@
 import { apiKey, models, usageSnapshot } from "@/lib/gemini";
+import { isOwner } from "@/lib/owner";
 
 /**
  * The model chain, in the order it will be tried, plus what this server has seen today.
@@ -16,7 +17,8 @@ import { apiKey, models, usageSnapshot } from "@/lib/gemini";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export function GET() {
+export async function GET() {
+  if (!(await isOwner())) return Response.json({ error: "This page is private." }, { status: 403 });
   return Response.json({
     configured: Boolean(apiKey()),
     chain: models(),

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import OwnerOnly from "@/components/OwnerOnly";
 import { loadCareer } from "@/lib/loadLeague";
 import { isOwner } from "@/lib/owner";
 import type { CareerLog } from "@/lib/career";
@@ -22,16 +22,7 @@ export default async function HistoryShell({
   intro?: React.ReactNode;
   children: (log: CareerLog) => React.ReactNode;
 }) {
-  if (!(await isOwner())) {
-    return (
-      <>
-        <h1>{title}</h1>
-        <p className="notice">
-          This page is private. <Link href="/owner">Unlock</Link>
-        </p>
-      </>
-    );
-  }
+  if (!(await isOwner())) return <OwnerOnly title={title} />;
   const log = await loadCareer();
 
   if (!log?.seasons?.length) {

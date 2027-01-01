@@ -1,6 +1,8 @@
 import AgentView from "@/components/AgentView";
+import OwnerOnly from "@/components/OwnerOnly";
 import { apiKey } from "@/lib/gemini";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
+import { isOwner } from "@/lib/owner";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,7 @@ export const dynamic = "force-dynamic";
  * beats letting someone type a question and get "the assistant is unavailable" back.
  */
 export default async function Page() {
+  if (!(await isOwner())) return <OwnerOnly title="Agent" />;
   const league = await loadLeague();
   const me = await myTeam(league);
   return <AgentView teamName={me.name} configured={Boolean(apiKey())} points={league.format?.kind === "points"} />;

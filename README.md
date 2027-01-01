@@ -106,7 +106,8 @@ claude mcp add --transport http fbbsim https://fbbsim.vercel.app/api/mcp
 ## Owner key
 
 Set `OWNER_KEY` (any long random text) in Vercel's environment variables and redeploy, then open
-`/owner` once on each device. Only those devices see the History pages.
+`/owner` once on each device. Only those devices see the History pages and the Agent, and
+share saved Settings and plans with each other.
 
 ## Configuration
 
