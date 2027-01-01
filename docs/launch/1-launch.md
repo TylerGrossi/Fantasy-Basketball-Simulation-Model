@@ -67,7 +67,8 @@ There were more than 2 million ESPN fantasy basketball players in 2024 (ESPN's o
 2. **r/fantasybball.** Read its rules first, since many subreddits limit self-promotion. Share a finding, like "which teams gain the most from streaming this week", with the site as the source.
 3. **Lead with what others lack:** live win chance by category and the Week Planner. It's what you built that rankings sites don't show.
 4. **The Claude connection.** Few fantasy basketball tools have one. Post it where Claude users share connectors.
-5. **Timing.** The fantasy playoffs in March, then the October draft rush. Use this season as the test.
+5. **Share and search previews.** A link texted to a league chat, or found on Google, should say what the page is. That is its own PR, based on Puck Engine's. Merge it before you share the site.
+6. **Timing.** The fantasy playoffs in March, then the October draft rush. Use this season as the test.
 
 Track visits with Vercel's built-in analytics (free up to 50,000 events a month). Add it to `/privacy` if you turn it on.
 
@@ -86,9 +87,10 @@ Each PR joins the next one, and only the last one (PR 4) changes the live site. 
 3. **PR 9:** Agent and saved settings only for you.
 4. **PR 8:** history only for you.
 5. **PR 10:** initials in place of photos.
-6. **PR 5:** the Claude connection.
-7. Add `OWNER_KEY` in Vercel.
-8. **PR 4:** any league format, and everything above goes live.
+6. **Share and search previews:** the PR's own description says where it fits.
+7. **PR 5:** the Claude connection.
+8. Add `OWNER_KEY` in Vercel.
+9. **PR 4:** any league format, and everything above goes live.
 
 The plan PRs are documents and can merge any time.
 
