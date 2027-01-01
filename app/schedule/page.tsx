@@ -2,6 +2,7 @@ import Link from "next/link";
 import { loadBoxScores, loadLeague, myTeam, trimLeague } from "@/lib/loadLeague";
 import { weekGames, type WeekGames } from "@/lib/weekGames";
 import LiveSeed from "@/components/LiveSeed";
+import RowLink from "@/components/RowLink";
 import ScheduleLiveWeek from "@/components/ScheduleLiveWeek";
 import { seedFor } from "@/lib/liveFormat";
 import { weeklyAllPlay } from "@/lib/history";
@@ -57,9 +58,17 @@ export default async function Page() {
 
   /**
    * The export writes "Matchup 16 (Feb 03 - Feb 09)" — the label is already the # column
-   * and the row's own position, so only the date range is worth a column.
+   * and the row's own position, so only the date range is worth a column. Printed
+   * "2/3-2/9" (owner, 2027-01-01), so the table fits an iPad without a sideways scroll.
    */
-  const dates = (matchup: string) => /\(([^)]+)\)/.exec(matchup ?? "")?.[1] ?? "";
+  const MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec";
+  const dates = (matchup: string) =>
+    (/\(([^)]+)\)/.exec(matchup ?? "")?.[1] ?? "")
+      .replace(/([A-Z][a-z]{2}) 0?(\d+)/g, (all, mon: string, day: string) => {
+        const at = MONTHS.indexOf(mon);
+        return at < 0 ? all : `${at / 3 + 1}/${day}`;
+      })
+      .replace(/\s*-\s*/, "-");
 
   /**
    * `"@ Bryant's Brilliant Team (99-179-7)"` -> away flag, name, and nothing else.
@@ -70,12 +79,13 @@ export default async function Page() {
    * to the opponent, not to this matchup — can be left off a row that is already three
    * columns wide.
    */
+  const OPP_RECORD = /\s*\([^)]*\)\s*$/;
   const splitOpponent = (raw: string) => {
     const text = (raw ?? "").trim();
     const away = text.startsWith("@");
     const name = text
       .replace(/^@\s*/, "")
-      .replace(/\s*\([^)]*\)\s*$/, "")
+      .replace(OPP_RECORD, "")
       .trim();
     return { away, name: name || text };
   };
@@ -271,16 +281,19 @@ export default async function Page() {
           <tbody>
             {rows.map((r) => (
               /* The whole row navigates to that week's matchup. The link lives in the
-                 first cell so there is a real focusable anchor for the keyboard; the
-                 row-level click is CSS-driven via the stretched pseudo-element. */
-              <tr key={r.period} className="row-link">
+                 first cell so there is a real focusable anchor for the keyboard; RowLink
+                 passes a press anywhere else on the row to it. */
+              <RowLink key={r.period}>
                 <td className="num">
                   <Link href={`/scoreboard?period=${r.period}`} className="row-link-a">
                     {weekTag(r.period)}
                   </Link>
                 </td>
                 <td>{dates(r.matchup)}</td>
-                <td>{r.opponent}</td>
+                <td>
+                  {(r.opponent ?? "").replace(OPP_RECORD, "")}
+                  <span className="sched-opp-rec">{OPP_RECORD.exec(r.opponent ?? "")?.[0]}</span>
+                </td>
                 <td>{r.manager}</td>
                 <td>
                   <span
@@ -334,7 +347,7 @@ export default async function Page() {
                 {/* The live week's GP cells come from ScheduleLiveWeek (live, Current Matchup's count). */}
                 {!isLiveWeek(r) && !oneGame && <ScheduleGames g={games.get(r.period)} />}
                 <ScheduleAllPlay week={byPeriod.get(r.period)} />
-              </tr>
+              </RowLink>
             ))}
           </tbody>
         </table>
