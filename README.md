@@ -80,13 +80,13 @@ If every page suddenly 500s with `Cannot find module './331.js'`, a `next dev` a
 
 ## Configuration
 
-ESPN credentials and the default team live in [config.py](engine/config.py) - not in the UI:
+ESPN credentials and the default manager live in code - not in the UI:
 
 | Setting | Where |
 |---------|-------|
 | `ESPN_LEAGUE_ID`, `ESPN_SEASON_YEAR` | `config.py` |
 | `ESPN_S2`, `ESPN_SWID` (browser cookies for a private league) | `config.py` |
-| `DEFAULT_TEAM_NAME` (the team analyzed by default) | `config.py` |
+| `DEFAULT_MANAGER` (whose team opens by default, by ESPN owner name) | `lib/defaultTeam.ts` |
 
 To point the app at a different league, edit those constants. Get `espn_s2` / `SWID`
 from your browser cookies on `espn.com` while logged into ESPN Fantasy (F12 →

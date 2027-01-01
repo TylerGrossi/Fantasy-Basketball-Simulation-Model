@@ -20,7 +20,7 @@ import { makeSeasonEngine, oddsTable } from "../../lib/seasonOdds";
 import { sideMoments, type LeagueData, type TeamSide } from "../../lib/league";
 import { etDate } from "../../lib/dates";
 import { SLOT_LABEL } from "../../lib/lineupOrder";
-import { DEFAULT_TEAM_NAME } from "../../lib/defaultTeam";
+import { defaultTeam } from "../../lib/defaultTeam";
 import type { AvailabilityData } from "../../lib/availability";
 import type { Moments } from "../../lib/probability";
 import type { TodayLine } from "../../lib/useLiveTotals";
@@ -58,7 +58,7 @@ const linesFor = (teamName: string): TodayLine[] =>
       } as TodayLine;
     });
 const nameOf = new Map(league.teams.map((t) => [t.id, t.name]));
-const viewer = league.teams.find((t) => t.name.trim() === DEFAULT_TEAM_NAME)?.id ?? league.teams[0]?.id;
+const viewer = defaultTeam(league)?.id;
 
 // 1. This week's sides, as the gauge counts them.
 const sides: Record<number, { side: TeamSide; current: number[] }> = {};
