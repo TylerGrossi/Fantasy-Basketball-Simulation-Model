@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isOwner } from "@/lib/owner";
 import { DraftFeedError, fetchDraftFeed } from "@/lib/espnDraft";
 import { loadFrozenDraft } from "@/lib/draftSeason";
 
@@ -15,6 +16,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  if (!(await isOwner())) return NextResponse.json({ error: "This page is private." }, { status: 403 });
   try {
     // After the draft the saved feed is the answer (scripts/freeze_draft_recap.mjs).
     const frozen = await loadFrozenDraft();

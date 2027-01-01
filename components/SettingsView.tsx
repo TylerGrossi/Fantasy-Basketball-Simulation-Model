@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { LeagueData } from "@/lib/league";
+import Link from "next/link";
 import { useSettings } from "@/lib/useSettings";
 import { TEAM_COOKIE } from "@/lib/teamCookie";
 import { DEFAULT_TEAM_NAME } from "@/lib/defaultTeam";
@@ -165,6 +166,9 @@ export default function SettingsView({
       >
         Reset settings to defaults
       </button>
+      <p className="caption">
+        <Link href="/privacy">Privacy and data</Link>
+      </p>
     </>
   );
 }

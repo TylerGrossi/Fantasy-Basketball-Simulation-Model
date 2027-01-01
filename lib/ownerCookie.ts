@@ -9,4 +9,4 @@ export const ownerHint = (): boolean =>
   typeof document !== "undefined" && document.cookie.split("; ").includes(`${OWNER_HINT}=1`);
 
 /** Pages only the owner can open. */
-export const OWNER_PAGES = ["/agent", "/history", "/history/players", "/history/head-to-head", "/history/managers", "/history/matchups"];
+export const OWNER_PAGES = ["/agent", "/draft", "/draft-recap", "/history", "/history/players", "/history/head-to-head", "/history/managers", "/history/matchups"];

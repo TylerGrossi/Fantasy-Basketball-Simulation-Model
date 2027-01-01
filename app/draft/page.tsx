@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import DraftBoardView from "@/components/DraftBoardView";
+import OwnerOnly from "@/components/OwnerOnly";
+import { isOwner } from "@/lib/owner";
 import type { DraftData } from "@/lib/draft";
 
 /**
@@ -27,6 +29,7 @@ async function loadDraft(): Promise<DraftData | null> {
 }
 
 export default async function Page() {
+  if (!(await isOwner())) return <OwnerOnly title="Draft Guide" />;
   const data = await loadDraft();
   const season = data?.league.season ?? new Date().getFullYear();
   const label = `${season - 1}-${String(season % 100).padStart(2, "0")}`;

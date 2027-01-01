@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isOwner } from "@/lib/owner";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -19,6 +20,7 @@ export const dynamic = "force-dynamic";
 const FILE = path.join(process.cwd(), "scripts", "draft_inputs", "draft-plan.json");
 
 export async function GET() {
+  if (!(await isOwner())) return NextResponse.json({ error: "This page is private." }, { status: 403 });
   try {
     return NextResponse.json(JSON.parse(await readFile(FILE, "utf8")));
   } catch {
@@ -27,6 +29,7 @@ export async function GET() {
 }
 
 export async function PUT(request: Request) {
+  if (!(await isOwner())) return NextResponse.json({ error: "This page is private." }, { status: 403 });
   try {
     const body = await request.json();
     if (typeof body !== "object" || body === null || typeof body.rounds !== "object") {

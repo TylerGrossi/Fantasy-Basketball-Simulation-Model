@@ -67,10 +67,10 @@ const nextConfig = {
       /*
        * The league's files live in public/ because the data job commits them there, which also
        * made every one of them a download: /data/career.json was the whole league history,
-       * managers included (2027-01-01). Pages read them off the disk, so nothing needs the
-       * URLs but the draft board's blurbs. Redirects run before public files are served.
+       * managers included (2027-01-01). Pages read them off the disk, so nothing needs
+       * the URLs. Redirects run before public files are served.
        */
-      { source: "/data/:file((?!draft-outlooks\\.json$).*)", destination: "/", permanent: false },
+      { source: "/data/:file*", destination: "/", permanent: false },
     ];
   },
 };
