@@ -1,14 +1,22 @@
+import type { LeagueData, Team } from "./league";
+
 /**
- * The team the app analyses when nothing has been chosen.
+ * The team the app analyses when nothing has been chosen: the one this PERSON manages.
+ *
+ * It was a team name ("VJ Maxx", then "Team Grossi"), and every rename in ESPN silently
+ * opened the site on the first team in the league instead (owner, 2026-12-29).
  *
  * Its own module because it is needed on BOTH sides: `lib/team.ts` resolves the cookie on
- * the server and imports `next/headers`, which a client component may not touch — so the
- * Settings panel could not read the constant from there to label its "Default (…)" option.
- * It was labelling that option with `league.teams[0]` instead, which showed
- * "Default (Born In The Darkness)" while every page was in fact analysing VJ Maxx.
- *
- * Mirrors DEFAULT_TEAM_NAME in engine/config.py. 2026-27: "Team Grossi" in the new league
- * (it was "VJ Maxx" in 2025-26). The team cookie stores a NAME, so an old "VJ Maxx" cookie
- * matches nothing in the new league and falls back here, never to a wrong team.
+ * the server and imports `next/headers`, which a client component may not touch, so the
+ * Settings panel reads its "Default (…)" label from here.
  */
+export const DEFAULT_MANAGER = "Tyler Grossi";
+
+export function defaultTeam(league: LeagueData): Team {
+  // Co-owned teams list every manager: "Matt Taj, Greg Lee".
+  const mine = league.teams.find((t) => t.manager?.split(", ").includes(DEFAULT_MANAGER));
+  return mine ?? league.teams[0];
+}
+
+/** The old default, which matches no team now. Only the MCP server (PR 5) still reads it. */
 export const DEFAULT_TEAM_NAME = "Team Grossi";

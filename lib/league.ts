@@ -125,6 +125,8 @@ export interface Team {
   losses: number;
   ties: number;
   standing: number;
+  /** Who runs it in ESPN, comma-separated when co-owned (lib/leagueAttach.ts). */
+  manager?: string;
 }
 
 export interface StandingRow {

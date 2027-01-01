@@ -108,10 +108,6 @@ GEMINI_MODELS = [
    # model is retried next turn and per-minute load is spread across the whole chain.
 GEMINI_MODEL = GEMINI_MODELS[0]  # kept for any single-model reference
 
-# Team analyzed by default (pre-selected in the sidebar dropdown).
-DEFAULT_TEAM_NAME = "Team Grossi"   # 2026-27 league (was "VJ Maxx", id 6, in 2025-26)
-DEFAULT_TEAM_ID = 8
-
 # Maximum players whose stats can count on any single day (league setting)
 MAX_PLAYERS_PER_DAY = 10
 

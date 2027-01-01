@@ -150,7 +150,8 @@ export function oneGameStreamers(
     worth: { mean: p.week?.exp ?? 0, var: (p.week?.sd ?? 0) ** 2, lockAt: 0 },
   }));
   const weeks = horizon?.weeks ?? 0;
-  const typical = roster.map((p) => ({ name: p.name, worth: worthOf(p.avg, horizon?.gamesPerWeek ?? 3) }));
+  const typical = roster.map((p) => ({ name: p.name, worth: worthOf(horizon?.ahead?.get(p.name)?.avg ?? p.avg, horizon?.gamesPerWeek ?? 3) }));
+  const value = (p: PlayerRow | null) => (p ? (horizon?.ahead?.get(p.name)?.value ?? p.value ?? 0) : 0);
   const base = matchupOutcome(league, teamMoments, oppMoments);
   const baseNow = total(weekNow);
   const baseLater = total(typical);
@@ -169,7 +170,7 @@ export function oneGameStreamers(
       if (pick === "safe" && seasonCost > 1e-6) continue;
       const net = pick === "net" ? deltaCats - seasonCost : deltaCats;
       // Equal on points (two players who never start): drop the lesser one.
-      if (!best || net > best.net + 1e-9 || (Math.abs(net - best.net) <= 1e-9 && (drop?.value ?? 0) < (best.drop?.value ?? 0))) {
+      if (!best || net > best.net + 1e-9 || (Math.abs(net - best.net) <= 1e-9 && value(drop) < value(best.drop))) {
         const mu = [...teamMoments.mu];
         const v = [...teamMoments.var];
         mu[f] += deltaCats;

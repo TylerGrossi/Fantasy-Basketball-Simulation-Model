@@ -582,9 +582,10 @@ original four back (2027-01-01): Started games, Expected cats, Win chance, Moves
 making no moves. Labels follow the format through `words()`: projected points in a points league,
 "Games to pick from" in a one-game week. Streamers still has none.
 **Δ Value / Δ Playoff (owner, 2027-01-01)** are for the row's own drop: the pickup's `value`
-less the drop's for the weeks ahead (his season-engine value: an OUT player's line THIS week is
-cut down and read every pickup as an upgrade; not Player Value's season-only scale; an open spot
-counts as 0), and the season engine's change in your playoff chance in points
+less the drop's for the WEEKS AHEAD (the season engine's `inputs`, `ahead` in
+`StreamersView`: this week's row of a player who is OUT is cut down, and passed Jalen Johnson
+as a free drop; the safe-drop check, `lib/streamers.ts` `horizon.ahead`, reads the same lines;
+not Player Value's season-only scale; an open spot counts as 0), and the season engine's change in your playoff chance in points
 (`lib/useMoveOdds.ts`: starts when the table is near the screen, the rows showing first, one
 ~20 ms run per task; hidden in the playoffs). Numeric headers: `.th-sort` carries the cells'
 right padding and the caret goes BEFORE the label, so a label ends where its numbers end.
@@ -731,10 +732,11 @@ The Python export can be exercised without touching `public/data/`:
 ## Configuration — creds stay in code, not the UI
 
 ESPN connection details (`ESPN_LEAGUE_ID`, `ESPN_S2`, `ESPN_SWID`,
-`ESPN_SEASON_YEAR`, `DEFAULT_TEAM_NAME`, `DEFAULT_TEAM_ID`) live in
+`ESPN_SEASON_YEAR`) live in
 [config.py](engine/config.py). **Do not add them back as UI inputs.** *Which team* is chosen
 on the **Settings** page and *which week* in the **This Week** left rail — never the
-creds. `DEFAULT_TEAM_NAME` is currently `"VJ Maxx"` (the league champion). Team names
+creds. With no team chosen the site opens on `DEFAULT_MANAGER`'s team (lib/defaultTeam.ts,
+the ESPN owner's name, so renaming the team can't break it). Team names
 come from the API and are resolved to an id with `data.resolve_team_id`.
 
 **Will They Play (owner, 2026-11-03)** - `/will-they-play` under Tools: each player's chance of
@@ -886,7 +888,7 @@ pages still turn it on and off with the month.
 ## 2026-27 SWITCH (2026-10-19) — read this first
 
 The app now runs on the **2026-27 league** ("Connell 2026-2027 Fantasy", id 1330923505,
-8 teams, owner = "Team Grossi", team 8). 2025-26 ("RIP THIBS", VJ Maxx) is HISTORY:
+8 teams, owner = Tyler Grossi, team 8). 2025-26 ("RIP THIBS", VJ Maxx) is HISTORY:
 `career.json` (History pages) and `public/data/archive/league-2026.json` +
 `archive/boxscores-2026.json` (its last full export). Things that changed:
 
