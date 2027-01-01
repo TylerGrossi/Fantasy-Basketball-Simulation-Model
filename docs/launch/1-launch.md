@@ -13,7 +13,7 @@ Open it **free, with no ads**, after the merge list below. Keep it small at firs
 ## Before you tell anyone
 
 1. Merge the open PRs in the order at the end.
-2. Add `OWNER_KEY` in Vercel, redeploy, then open `/owner` on each of your devices.
+2. Add `OWNER_KEY` in Vercel before the last merge, then open `/owner` on each of your devices.
 3. Decide how visitors load their own league (`2-visitor-leagues.md`). Until that is built, Sleeper users see their league, and ESPN users see *your* league with their scoring.
 4. Decide if your league is what a stranger sees first. Your leaguemates' names and teams are on it.
 
@@ -79,16 +79,16 @@ Track visits with Vercel's built-in analytics (free up to 50,000 events a month)
 
 ## Merge order
 
-Use a normal merge, not squash, and delete each branch after it merges.
+Each PR joins the next one, and only the last one (PR 4) changes the live site. Use a normal merge, not squash.
 
-1. **PR 7:** data updates run under your name. Needed before the repo goes private.
-2. **PR 4:** any league format.
-3. **PR 5:** the Claude connection.
-4. **PR 6:** your default team.
-5. **PR 8:** history only for you. Add `OWNER_KEY` first.
-6. **PR 9:** Agent and saved settings only for you.
-7. **PR 11:** draft pages only for you, plus the privacy page.
-8. **PR 10:** initials in place of photos.
+1. **PR 7:** data updates run under your name. On its own, any time before the repo goes private.
+2. **PR 11:** draft pages only for you, plus the privacy page.
+3. **PR 9:** Agent and saved settings only for you.
+4. **PR 8:** history only for you.
+5. **PR 10:** initials in place of photos.
+6. **PR 5:** the Claude connection.
+7. Add `OWNER_KEY` in Vercel.
+8. **PR 4:** any league format, and everything above goes live.
 
 The plan PRs are documents and can merge any time.
 
