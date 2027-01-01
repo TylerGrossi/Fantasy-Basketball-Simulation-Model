@@ -17,7 +17,7 @@ import PlayerSplits from "./PlayerSplits";
 import PlayerConsistency from "./PlayerConsistency";
 import CareerStats from "./CareerStats";
 import {
-  headshotUrl,
+  playerTile,
   playerStatus,
   seasonLabel,
   thisSeasonOnly,
@@ -249,7 +249,7 @@ function PlayerDetail({
   const format = useFormat();
   const points = format?.kind === "points";
   const [code, sev] = playerStatus(p.status);
-  const shot = headshotUrl(p.playerId);
+  const shot = playerTile(p.name);
   const fantasyTeam = p.owner === "FA" ? "Free Agent" : p.owner;
 
   // Identity line: full team name (falls back to the roster abbrev), jersey, position.

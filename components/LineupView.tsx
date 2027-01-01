@@ -5,7 +5,7 @@ import { bestLineup } from "@/lib/playerPool";
 import { Fragment, useMemo, useState, type DragEvent } from "react";
 import { careerOrder } from "@/lib/catOrder";
 import { categoryValue, formatValue } from "@/lib/league";
-import { headshotUrl, playerStatus } from "@/lib/playerPool";
+import { playerStatus, playerTile } from "@/lib/playerPool";
 import PlayerLink from "./PlayerLink";
 import StatusBadge from "./StatusBadge";
 
@@ -618,7 +618,7 @@ function SlotRow({
 }) {
   const stat = (c: string) => (player ? (player.avg[idx[c]] ?? 0).toFixed(1) : "—");
   const [code, sev] = player ? playerStatus(player.status) : ["", ""];
-  const shot = player ? headshotUrl(player.playerId) : null;
+  const shot = playerTile(player?.name);
   const v = player ? (player[mode] ?? 0) : 0;
 
   const cls = [

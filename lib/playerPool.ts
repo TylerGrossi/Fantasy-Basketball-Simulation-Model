@@ -116,11 +116,25 @@ export function playerStatus(raw: string | undefined): [string, Severity] {
   return ["", ""];
 }
 
-/** ESPN headshot for a player id, or null when the export has no id for them. */
-export function headshotUrl(playerId: number | null | undefined): string | null {
-  return playerId
-    ? `https://a.espncdn.com/i/headshots/nba/players/full/${playerId}.png`
-    : null;
+/**
+ * The tile that stands where a player's photo would: his initials, as a small inline SVG for
+ * `background-image`. Photos are someone's copyright and the site has no licence for any, so
+ * none are loaded (2027-01-01). Drawn 600x436 with the letters dead centre, because the
+ * places it is used crop it differently: a circle, a wide tile, a zoomed circle. Null
+ * without a name, which leaves the plain tile.
+ */
+export function playerTile(name: string | null | undefined): string | null {
+  const words = String(name ?? "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, "")
+    .split(/\s+/)
+    .filter((w) => w && !/^(jr|sr|ii|iii|iv|v)$/i.test(w));
+  if (!words.length) return null;
+  const initials = (words[0][0] + (words.length > 1 ? words[words.length - 1][0] : "")).toUpperCase();
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="436" viewBox="0 0 600 436">' +
+    '<text x="300" y="218" dy="0.35em" text-anchor="middle" font-family="system-ui, Segoe UI, Helvetica, Arial, sans-serif" ' +
+    `font-size="150" font-weight="600" fill="#6a6e79">${initials}</text></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 /** One starting slot's result: your player there, and how they rank against the

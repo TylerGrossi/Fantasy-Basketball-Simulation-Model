@@ -6,7 +6,7 @@ import type { LeagueFormat } from "@/lib/format";
 import { useState } from "react";
 import type { LeagueData, PoolPlayer } from "@/lib/league";
 import PlayerSearch from "./PlayerSearch";
-import { headshotUrl, playerStatus } from "@/lib/playerPool";
+import { playerStatus, playerTile } from "@/lib/playerPool";
 import PlayerLink from "./PlayerLink";
 import StatusBadge from "./StatusBadge";
 
@@ -149,7 +149,7 @@ function Comparison({ a, b, format }: { a: PoolPlayer; b: PoolPlayer; format?: L
 
 function CompareHeader({ p }: { p: PoolPlayer }) {
   const [code, sev] = playerStatus(p.status);
-  const shot = headshotUrl(p.playerId);
+  const shot = playerTile(p.name);
   const isFa = p.owner === "FA";
   return (
     <div className="pv-cmp-player">

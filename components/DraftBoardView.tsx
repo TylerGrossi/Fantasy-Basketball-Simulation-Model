@@ -5,7 +5,7 @@ import MultiSelect from "./MultiSelect";
 import DraftPlan from "./DraftPlan";
 import PlayerLink from "./PlayerLink";
 import StatusBadge from "./StatusBadge";
-import { POSITION_ORDER, headshotUrl } from "@/lib/playerPool";
+import { POSITION_ORDER, playerTile } from "@/lib/playerPool";
 import { NINE_CAT, scoreProjections, type DraftRow } from "@/lib/projection";
 import {
   CONSENSUS_SOURCES,
@@ -1331,7 +1331,7 @@ function Detail({ r }: { r: DraftRow & { cons: number } }) {
       live = false;
     };
   }, [r.playerId]);
-  const shot = headshotUrl(r.playerId);
+  const shot = playerTile(r.name);
   const hasActual = Object.keys(r.actual).length > 0;
   return (
     <div className="dg-detail">
