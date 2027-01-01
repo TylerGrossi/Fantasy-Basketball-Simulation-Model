@@ -141,6 +141,7 @@ export default function StreamersView({
     moves: rows,
     first: top(byWin).map((r) => r.key),
     near: tableRef,
+    ready: win.today != null,
   });
   const score = (r: (typeof rows)[number]) =>
     sort === "starts" ? r.gained : sort === "value" ? (r.value ?? -Infinity) : sort === "playoff" ? (odds.get(r.key) ?? -Infinity) : r.win;

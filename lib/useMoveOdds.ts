@@ -24,6 +24,10 @@ export interface OddsMove {
  * screen, `first` (the rows showing) goes before the rest, and it is one run per task so
  * the page never stalls. The 90-second live poll hands over new objects even when nothing
  * changed; the work restarts only when a number did, and the last answers stay up meanwhile.
+ *
+ * It waits for `ready` because the page is hydrated at idle priority: today's date, set on
+ * mount, lands only once nothing else is queued. Runs started before it held it back for
+ * ~15 seconds, with the days already played still in the table.
  */
 export function useMoveOdds(opts: {
   league: LeagueData;
@@ -38,8 +42,10 @@ export function useMoveOdds(opts: {
   first: string[];
   /** The table: the runs wait until it is near the screen. */
   near: RefObject<HTMLElement | null>;
+  /** False until the page knows today's date (see below). */
+  ready: boolean;
 }): { has: boolean; done: boolean; get: (key: string) => number | null } {
-  const { league, season, teamId, oppId, you: mine, opp: theirs, moves, near } = opts;
+  const { league, season, teamId, oppId, you: mine, opp: theirs, moves, near, ready } = opts;
   // Once the regular season is over the chance is 0 or 100 whatever you do.
   const has = !!season && season.inputs.currentWeek <= season.inputs.regularSeasonWeeks;
   const any = moves.length > 0;
@@ -68,7 +74,7 @@ export function useMoveOdds(opts: {
   );
 
   useEffect(() => {
-    if (!has || !season || !seen) return;
+    if (!has || !season || !seen || !ready) return;
     const { you, opp, moves, first } = latest.current;
     const out = new Map<string, number>();
     const ahead = new Set(first);
@@ -114,7 +120,7 @@ export function useMoveOdds(opts: {
     };
     timer = setTimeout(step, 0);
     return () => clearTimeout(timer);
-  }, [has, seen, sig, season, league, teamId, oppId]);
+  }, [has, seen, ready, sig, season, league, teamId, oppId]);
 
   return {
     has,
