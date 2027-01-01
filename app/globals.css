@@ -1453,17 +1453,13 @@ table.sheet .row-muted td {
 }
 
 /* A whole table row that navigates. The anchor sits in one cell for keyboard access and
-   is stretched over the row with a pseudo-element, so the click target is the full row
-   without nesting an <a> inside every <td>. `position: relative` on the row is what the
-   stretched anchor positions against. */
-tr.row-link { position: relative; cursor: pointer; }
+   the row's onClick passes a press anywhere else to it (components/RowLink.tsx). Do NOT go
+   back to stretching the anchor over the row with an `inset: 0` pseudo-element: Safari
+   before 27 ignores `position: relative` on a <tr>, so each one covers the whole screen,
+   which stopped an iPad scrolling the page or the table at all (2027-01-01). */
+tr.row-link { cursor: pointer; }
 tr.row-link:hover td { background: var(--row-highlight); }
 .row-link-a { color: inherit; text-decoration: none; font-weight: 600; }
-.row-link-a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
 tr.row-link:focus-within td { background: var(--row-highlight); }
 .row-link-a:focus-visible { outline: 2px solid var(--cobalt); outline-offset: -2px; }
 
@@ -4576,6 +4572,23 @@ table.sheet.lu-table .lu-pos {
 
 /* -------- Schedule: projected score for an unfinished week -------- */
 /* Muted and tagged, so a projection never reads as a result. */
+/* Thirteen columns on one iPad screen with no sideways scroll (owner, 2027-01-01). Upright,
+   the opponent's season record and the bar go: the bar repeats the Beat column beside it,
+   and the line above the table names the weeks it flags. */
+@media (min-width: 768px) and (max-width: 1365px) {
+  .sched-wide table.sheet th,
+  .sched-wide table.sheet td { padding-left: 0.45rem; padding-right: 0.45rem; }
+}
+@media (min-width: 768px) and (max-width: 1100px) {
+  .sched-opp-rec { display: none; }
+  .sched-wide table.sheet th { white-space: normal; vertical-align: bottom; }
+}
+@media (min-width: 768px) and (max-width: 1000px) {
+  .sched-wide table.sheet th:last-child,
+  .sched-wide table.sheet td:last-child { display: none; }
+  .sched-wide table.sheet td:nth-child(3),
+  .sched-wide table.sheet td:nth-child(4) { white-space: normal; }
+}
 .sched-proj { color: var(--ink-3); white-space: nowrap; }
 .sched-proj-tag {
   font-family: var(--sans, inherit);
@@ -9301,9 +9314,15 @@ table.sheet.st-table .sort-caret:not(.on) { display: none; }
 .fs-table { font-size: 0.82rem; }
 .fs-table th, .fs-table td { white-space: nowrap; }
 .fs-table td.num, .fs-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* The sort button fills the header cell on the cells' own right padding, so a label ends
+   where its numbers end; the caret sits before the label for the same reason. */
+table.sheet.fs-table th.num { padding: 0; }
+/* Separate borders: collapsed ones drop out under the pinned name column. */
+table.sheet.fs-table { border-collapse: separate; border-spacing: 0; }
+.fs-table th.num .th-sort { justify-content: flex-end; }
 .fs-name { text-align: left; }
 .fs-team { font-size: 0.72rem; color: var(--ink-3); margin-left: 0.15rem; }
-th.fs-day { padding: 0.15rem 0.1rem; text-align: center; }
+table.sheet th.fs-day { padding: 0.15rem 0.1rem; text-align: center; }
 .fs-dayb {
   font: inherit;
   display: inline-flex;
