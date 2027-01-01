@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cleanManual, encodeManual, KIND_LABELS, type FormatKind, type LeagueFormat } from "@/lib/format";
 import { loadHome } from "@/lib/loadLeague";
 import { SLOT_LABEL } from "@/lib/lineupOrder";
+import { isOwner } from "@/lib/owner";
 import { sleeperFormat, sleeperTeamName } from "@/lib/sleeper";
 import { sleeperLeagueInfo, sleeperRosters, sleeperState, sleeperUser, sleeperUserLeagues, sleeperUsers } from "@/lib/sleeperFetch";
 
@@ -57,8 +58,10 @@ const ESPN_KIND: Record<string, FormatKind> = {
 /** Another ESPN league's scoring and roster spots, to play on this site's own teams. */
 async function fromEspn(id: string): Promise<LookupResult | { error: string } | null> {
   const season = process.env.ESPN_SEASON_YEAR;
-  const s2 = process.env.ESPN_S2?.trim();
-  const swid = process.env.ESPN_SWID?.trim();
+  // The owner's ESPN login only answers for the owner; anyone else gets what ESPN shows the public.
+  const mine = await isOwner();
+  const s2 = mine ? process.env.ESPN_S2?.trim() : undefined;
+  const swid = mine ? process.env.ESPN_SWID?.trim() : undefined;
   if (!season) return { error: "ESPN isn't set up on this site" };
   const res = await fetch(
     `https://lm-api-reads.fantasy.espn.com/apis/v3/games/fba/seasons/${season}/segments/0/leagues/${id}?view=mSettings`,

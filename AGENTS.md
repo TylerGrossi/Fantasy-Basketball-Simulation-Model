@@ -472,7 +472,8 @@ The site is for anyone, so what is the owner's alone sits behind one key (owner,
 shouldn't be on the site for other people"). `OWNER_KEY` is a Vercel environment variable; typing it on
 `/owner` gives that device a year-long httpOnly cookie derived from it (`isOwner()`). No `OWNER_KEY`, no
 owner: private pages stay closed. Covered: the five `/history` pages, their menu entries
-(`OWNER_PAGES`) and who owned a player in past seasons. `/data/*` redirects home except
+(`OWNER_PAGES`), who owned a player in past seasons, the Agent (his Gemini quota), `/api/sync` (everyone
+else's Settings stay in their browser) and his ESPN login in the league search. `/data/*` redirects home except
 `draft-outlooks.json`, because files in `public/` are otherwise downloadable. A new file the browser
 fetches from `/data/` must be added to that exception in `next.config.mjs`.
 
@@ -657,8 +658,8 @@ games are taken out of the planner's baseline. CROSS-DEVICE: the plan and Settin
 keys `settings` and `plan:<season>:<period>:<team>`, plans expire after 30 days). The
 server copy wins on load and on every return to the page; localStorage is first paint and
 the offline copy. With no `KV_REST_API_URL`/`KV_REST_API_TOKEN` the route says
-`{configured:false}` and everything stays local — that is the dev default. No login and no
-write key (owner's choice), so anyone who finds the URL could overwrite the plan. Known gaps:
+`{configured:false}` and everything stays local — that is the dev default, and what anyone but
+the owner gets (`lib/owner.ts`). Known gaps:
 positional slot eligibility (count-only cap, like the projection), waiver delays, and the
 season cost of a drop (hence "Never drop my top N" plus the shared Protect chips).
 
