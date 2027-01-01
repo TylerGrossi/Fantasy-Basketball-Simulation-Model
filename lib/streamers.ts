@@ -125,6 +125,12 @@ export interface SeasonHorizon {
   weeks: number;
   /** Games a player plays in a typical week. */
   gamesPerWeek: number;
+  /**
+   * Your players as the weeks ahead see them, by name (the season engine's lines). This
+   * week's row of a player who is OUT carries a cut-down line: on 2027-01-01 Jalen Johnson
+   * read 14.5 points a game instead of 20.5, and passed as a free drop. Absent = the row's.
+   */
+  ahead?: Map<string, { avg: number[] }>;
 }
 
 /** Anyone the lineup rule can seat: a roster player or a free agent. */
@@ -218,9 +224,10 @@ export function analyzeStreamers(
     const G = horizon.gamesPerWeek;
     const m = (avg: number[]) => playerMoments(avg, G, league.variance, league.projectionError);
     let full: Moments = { mu: league.stats.map(() => 0), var: league.stats.map(() => 0) };
-    for (const p of roster) full = addMoments(full, m(p.avg));
+    const line = (p: PlayerRow) => horizon.ahead?.get(p.name)?.avg ?? p.avg;
+    for (const p of roster) full = addMoments(full, m(line(p)));
     const even = categoryProbabilities(league, full, full).reduce((a, b) => a + b, 0);
-    const perDrop = new Map(roster.map((p) => [p.name, subtractMoments(full, m(p.avg))]));
+    const perDrop = new Map(roster.map((p) => [p.name, subtractMoments(full, m(line(p)))]));
     return (drop: PlayerRow, add: FreeAgent) => {
       const without = perDrop.get(drop.name);
       if (!without) return 0;
