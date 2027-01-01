@@ -2,6 +2,9 @@ import { shownPool } from "@/lib/playerPool";
 import { loadLeague } from "@/lib/loadLeague";
 import { buildSeasonPack } from "@/lib/seasonOdds";
 import RecentMovesView from "@/components/RecentMovesView";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/recent-moves");
 
 /**
  * League-wide transaction feed — ESPN's "Recent Activity": every add, drop, waiver

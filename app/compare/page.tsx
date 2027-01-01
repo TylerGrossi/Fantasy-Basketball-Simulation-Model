@@ -1,5 +1,8 @@
 import CompareView from "@/components/CompareView";
 import { loadLeague, trimLeague } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/compare");
 
 export default async function Page() {
   const league = await loadLeague();

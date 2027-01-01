@@ -4,6 +4,9 @@ import PointsScoring from "@/components/PointsScoring";
 import SortableTable, { type SortCell, type SortCol, type SortRow } from "@/components/SortableTable";
 import TeamLink from "@/components/TeamLink";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/league-stats");
 
 /**
  * Category columns in the career order (lib/catOrder.ts) — NOT `league.categories`.

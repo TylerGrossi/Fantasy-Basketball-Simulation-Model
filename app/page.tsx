@@ -14,6 +14,9 @@ import {
   ShuffleIcon,
   BracketIcon,
 } from "@/components/Icons";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/");
 
 /**
  * Home / landing. Two entirely different pages behind one route.

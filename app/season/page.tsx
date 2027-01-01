@@ -1,6 +1,9 @@
 import SeasonSummaryView, { type SummaryRow } from "@/components/SeasonSummaryView";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
 import { firstWeekFinal, periodLabel, type StandingRow } from "@/lib/league";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/season");
 
 /**
  * Season Summary: champion, one team's headline numbers, and the final standings.

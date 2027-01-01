@@ -477,6 +477,19 @@ league id) and `team` a team name; with neither, the ESPN league and team id 8. 
 tool and its page run the same code. The Trade Simulator's verdict lives in components/TradeView.tsx,
 so `evaluate_trade` carries a port of it: change one, change the other.
 
+### Shared links and search (`lib/share.ts`)
+
+Every page's tab title, summary and share picture come from `SHARE_PAGES` (2027-01-01, the idea is Puck
+Engine's). A new page needs an entry there and `export const metadata = pageMeta("/path")`; `/player`
+has one per player (`playerMeta`). Pictures are `app/share-card`, drawn with Next's own `next/og`: words,
+numbers and the site's logo, never NBA logos or photos. Nothing in them may name a team, a manager or the
+league. The owner's pages have no entry, so their links show the general card and stay out of search.
+
+Search engines are told to skip the whole site until `SEARCH_OPEN=1` is set in Vercel's Production
+environment. Don't set it while the site opens on the owner's league: a search result quotes the page, and
+nearly every page prints team names. `npm run check:share` against a running site checks all of it, and
+with `SEARCH_OPEN=1` it lists the pages that still do.
+
 The **Tools** pages (Player Card, Player Value, Compare, Power Rankings, Playoff Odds,
 Trade Simulator) were re-matched to their Streamlit originals: Player Value is the ranked
 `.pv-list` card list (value bar, trend chip, expandable ESPN-style card) with the same six

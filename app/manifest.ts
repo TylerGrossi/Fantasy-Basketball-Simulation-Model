@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { SITE_DESCRIPTION } from "@/lib/share";
 
 /**
  * Web app manifest — drives Android's "Add to Home Screen".
@@ -15,8 +16,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "FBBSim",
     short_name: "FBBSim",
-    description:
-      "Monte Carlo simulation and live category win probability for an ESPN fantasy basketball league.",
+    description: SITE_DESCRIPTION,
     start_url: "/",
     display: "standalone",
     background_color: "#F4F3EF",

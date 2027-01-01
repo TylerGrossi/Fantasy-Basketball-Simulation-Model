@@ -29,6 +29,9 @@ import {
   resolveMatchup,
   trimLeague,
 } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/scoreboard");
 
 /**
  * THE week page. One picker, three states, decided by which week you choose:

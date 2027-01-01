@@ -16,6 +16,9 @@ import { seedFor } from "@/lib/liveFormat";
 import { allPlayStarted } from "@/lib/league";
 import { timeLabel } from "@/lib/moves";
 import { playerStatus } from "@/lib/playerPool";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/league");
 
 /**
  * League Home — the in-season front page, modelled on ESPN's league home: who you are and

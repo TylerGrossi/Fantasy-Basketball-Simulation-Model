@@ -1,5 +1,8 @@
 import CheatSheetView from "@/components/CheatSheetView";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/cheat-sheets");
 
 /**
  * Draft-style cheat sheet — one ranked column per position, your roster and a

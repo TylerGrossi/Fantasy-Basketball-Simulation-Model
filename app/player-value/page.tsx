@@ -1,5 +1,8 @@
 import PlayerValueView from "@/components/PlayerValueView";
 import { loadArchivedPools, loadLeague, trimLeague } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/player-value");
 
 export default async function Page() {
   const league = await loadLeague();

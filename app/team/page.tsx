@@ -7,6 +7,9 @@ import { makeValuer, VALUE_INPUTS, type StatLine } from "@/lib/percentiles";
 import { allPlayStarted, type LeagueData, type PoolPlayer } from "@/lib/league";
 import { bestLineup, STARTER_LAYOUT, thisSeasonOnly } from "@/lib/playerPool";
 import { loadLeague, loadWeek0, myTeam } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/team");
 
 /**
  * TEAM CARD (owner, 2026-10-21): the Player Card's layout for a fantasy team. The left

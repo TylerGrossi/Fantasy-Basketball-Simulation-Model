@@ -9,6 +9,9 @@ import { weeklyAllPlay } from "@/lib/history";
 import { expectedText, formatValue, periodLabel, winPctText } from "@/lib/league";
 import { futureWeekOutcome } from "@/lib/futureWeek";
 import { etDate } from "@/lib/dates";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/schedule");
 
 /**
  * Your season, matchup by matchup — what happened, and what would have happened against
