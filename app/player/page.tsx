@@ -1,5 +1,10 @@
 import PlayerCardView from "@/components/PlayerCardView";
 import { loadArchivedPools, loadLeague, trimLeague } from "@/lib/loadLeague";
+import { playerMeta } from "@/lib/share";
+
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ name?: string }> }) {
+  return playerMeta((await searchParams).name);
+}
 
 /**
  * `?name=` opens the card on a specific player — the target of every `<PlayerLink>` in

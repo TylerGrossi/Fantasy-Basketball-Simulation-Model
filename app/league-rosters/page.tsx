@@ -1,5 +1,8 @@
 import LeagueRostersView from "@/components/LeagueRostersView";
 import { loadLeague, myTeam, trimLeague } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/league-rosters");
 
 /** Every team's full roster, one card per team — the league-wide ESPN-style roster view. */
 export default async function Page() {

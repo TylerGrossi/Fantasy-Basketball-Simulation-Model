@@ -4,6 +4,9 @@ import Scoreboard from "@/components/Scoreboard";
 import { seedFor } from "@/lib/liveFormat";
 import { periodLabel } from "@/lib/league";
 import { loadBoxScores, loadLeague, myTeam, resolveMatchup, trimLeague } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/gametime");
 
 /**
  * Game Time — every NBA game tonight, live, and what it is doing to your matchup. See

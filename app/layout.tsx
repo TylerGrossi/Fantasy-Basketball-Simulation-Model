@@ -4,34 +4,19 @@ import Nav from "@/components/Nav";
 import NavProgress from "@/components/NavProgress";
 import { loadHome } from "@/lib/loadLeague";
 import LeagueRefresh from "@/components/LeagueRefresh";
+import { DEPLOY_ORIGIN, NOT_IN_SEARCH, SITE_DESCRIPTION, SITE_TITLE } from "@/lib/share";
 import "./globals.css";
 
-const DESCRIPTION =
-  "Monte Carlo simulation and live category win probability for an ESPN fantasy basketball league.";
-
-/**
- * Where the site lives, for the ABSOLUTE urls a link preview needs — a relative
- * `/og.png` is not something Slack or iMessage can fetch, so Next needs a base to
- * resolve it against.
- *
- * Read from Vercel's build environment rather than hardcoded: the production domain
- * isn't recorded anywhere in this repo, and a wrong literal fails silently as a preview
- * with no image. `VERCEL_PROJECT_PRODUCTION_URL` is the stable production domain;
- * `VERCEL_URL` is the per-deployment one, so previews of a branch point at themselves.
- * Neither exists locally, where localhost is the right answer anyway.
- */
-const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
-  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-  : process.env.VERCEL_URL
-    ? `https://${process.env.VERCEL_URL}`
-    : "http://localhost:3000";
-
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  // Link previews need absolute urls: a relative /og.png is not something iMessage can fetch.
+  metadataBase: new URL(DEPLOY_ORIGIN),
   // The browser tab. Spelled the way the logo does — one word, no space — so the tab, the
   // header lockup and the home-screen label all say the same name.
+  // Each page sets its own over this, from lib/share.ts.
   title: "FBBSim",
-  description: DESCRIPTION,
+  description: SITE_DESCRIPTION,
+  // A page that says nothing about search stays out of it: the owner's pages and old addresses.
+  robots: NOT_IN_SEARCH,
   // iOS "Add to Home Screen" reads the label from apple-mobile-web-app-title (NOT <title>,
   // and not the manifest — Safari ignores that for the home-screen name) and the icon from
   // app/apple-icon.png. Android takes both from app/manifest.ts; keep the two in sync.
@@ -41,15 +26,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: "FBBSim",
-    title: "FBBSim — Fantasy Basketball Simulator",
-    description: DESCRIPTION,
-    url: siteUrl,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     images: [
       {
         url: "/og.png",
         width: 1200,
         height: 630,
-        alt: "FBBSim — Fantasy Basketball Simulator",
+        alt: SITE_TITLE,
       },
     ],
   },
@@ -57,8 +41,8 @@ export const metadata: Metadata = {
   // is what gets the full-width card instead of a thumbnail beside the text.
   twitter: {
     card: "summary_large_image",
-    title: "FBBSim — Fantasy Basketball Simulator",
-    description: DESCRIPTION,
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     images: ["/og.png"],
   },
 };

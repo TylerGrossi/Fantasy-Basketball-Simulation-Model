@@ -4,6 +4,9 @@ import { startingLayout } from "@/lib/gaugeSides";
 import StarterRankingsPanel from "@/components/StarterRankingsPanel";
 import { allPlayStarted } from "@/lib/league";
 import { loadLeague, loadWeek0, myTeam } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/rankings");
 
 /** Power rankings by all-play %, plus how each rank moved week to week. */
 export default async function Page() {

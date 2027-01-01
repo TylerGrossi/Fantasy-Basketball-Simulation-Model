@@ -1,5 +1,8 @@
 import SettingsView from "@/components/SettingsView";
 import { loadLeague, trimLeague } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/settings");
 
 export default async function Page() {
   const league = await loadLeague();

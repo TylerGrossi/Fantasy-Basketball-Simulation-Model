@@ -1,6 +1,9 @@
 import TradeView from "@/components/TradeView";
 import { dynastyValues } from "@/lib/dynasty";
 import { loadLeague, myTeam, trimLeague } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/trade");
 
 export default async function Page() {
   const league = await loadLeague();

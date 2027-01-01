@@ -1,6 +1,9 @@
 import type React from "react";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
 import type { PlayoffOddsRow } from "@/lib/league";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/playoffs");
 
 /**
  * Playoff seeding and championship odds from the bracket simulation.

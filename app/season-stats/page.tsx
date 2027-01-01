@@ -2,6 +2,9 @@ import SeasonPoints from "@/components/SeasonPoints";
 import SeasonStatsView, { type SeasonPlayer } from "@/components/SeasonStatsView";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
 import { makeValuer } from "@/lib/percentiles";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/season-stats");
 
 /** Every stat the table's column groups can draw from. */
 const STATS = [

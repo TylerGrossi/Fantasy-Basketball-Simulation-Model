@@ -1,5 +1,8 @@
 import WillTheyPlayView from "@/components/WillTheyPlayView";
 import { loadAvailability, loadLeague, myTeam } from "@/lib/loadLeague";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/will-they-play");
 
 /**
  * Will They Play (owner, 2026-11-03): each player's chance of playing, from the injury

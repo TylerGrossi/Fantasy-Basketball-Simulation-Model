@@ -3,6 +3,9 @@ import { startingLayout } from "@/lib/gaugeSides";
 import LineupView, { type LineupPlayer } from "@/components/LineupView";
 import { loadLeague, myTeam, resolveMatchup } from "@/lib/loadLeague";
 import { scheduledGames } from "@/lib/league";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/lineup");
 
 /** ESPN starts ten; everyone past that is bench. */
 const STARTER_SLOTS = 10;

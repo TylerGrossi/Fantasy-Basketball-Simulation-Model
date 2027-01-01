@@ -13,7 +13,8 @@
     "setup": "python scripts/make_env.py && npm run data",
     "env": "python scripts/make_env.py",
     "season": "tsc -p scripts/node/tsconfig.json && node .cache/node/scripts/node/season.js",
-    "check:formats": "tsc -p scripts/node/tsconfig.json && node .cache/node/scripts/node/checkFormats.js"
+    "check:formats": "tsc -p scripts/node/tsconfig.json && node .cache/node/scripts/node/checkFormats.js",
+    "check:share": "node scripts/check_share.mjs"
   },
   "dependencies": {
     "next": "^15.5.4",

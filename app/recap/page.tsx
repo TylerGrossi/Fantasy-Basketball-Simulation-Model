@@ -20,6 +20,9 @@ import {
   type RecapMatchup,
   type RecapPlayer,
 } from "@/lib/weekRecap";
+import { pageMeta } from "@/lib/share";
+
+export const metadata = pageMeta("/recap");
 
 /**
  * Weekly Recap (owner, 2026-11-09): a finished week across the whole league. The numbers
