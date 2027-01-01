@@ -1,3 +1,5 @@
+import { shownPool } from "@/lib/playerPool";
+import { startingLayout } from "@/lib/gaugeSides";
 import LineupView, { type LineupPlayer } from "@/components/LineupView";
 import { loadLeague, myTeam, resolveMatchup } from "@/lib/loadLeague";
 import { scheduledGames } from "@/lib/league";
@@ -36,12 +38,12 @@ export default async function Page() {
   const pool = league.seasonData?.playerPool ?? [];
   const posOf = new Map(pool.map((p) => [p.name, p.position]));
   const eligOf = new Map(pool.map((p) => [p.name, p.eligibleSlots]));
-  const valueOf = new Map(pool.map((p) => [p.name, p.value]));
+  const valueOf = new Map(pool.map((p) => [p.name, shownPool(p)]));
   // The same value score over the last 30 / 15 days, so the board can be ranked by form
   // rather than by the season. Both fall back to the season value when absent, matching
   // what the exporter does for a player with too few recent games.
-  const recentOf = new Map(pool.map((p) => [p.name, p.recent]));
-  const recent15Of = new Map(pool.map((p) => [p.name, p.recent15]));
+  const recentOf = new Map(pool.map((p) => [p.name, shownPool(p, "recent")]));
+  const recent15Of = new Map(pool.map((p) => [p.name, shownPool(p, "recent15")]));
   const pidOf = new Map(pool.map((p) => [p.name, p.playerId]));
 
   const players: LineupPlayer[] = you.players.map((p) => ({
@@ -64,6 +66,7 @@ export default async function Page() {
     injured: p.injured,
     status: p.status,
     avg: p.avg,
+    ...(league.format?.kind === "points" ? { weekPts: p.week ? p.week.exp : scheduledGames(p) * p.avg[league.stats.indexOf("FPTS")] } : {}),
   }));
 
   return (
@@ -71,14 +74,16 @@ export default async function Page() {
       <h1>Lineup</h1>
       <p className="caption">
         {me.name} &mdash; drag a player into a slot (or tap a player, then a slot) to see
-        what it does to your projected category totals.
+        what it does to your projected {league.format?.kind === "points" ? "" : "category "}totals.
       </p>
       <LineupView
         players={players}
         stats={league.stats}
         categories={league.categories}
         lowerIsBetter={league.lowerIsBetter}
-        slots={STARTER_SLOTS}
+        slots={league.format ? startingLayout(league).length : STARTER_SLOTS}
+        points={league.format?.kind === "points"}
+        layout={league.format ? startingLayout(league) : undefined}
       />
     </>
   );

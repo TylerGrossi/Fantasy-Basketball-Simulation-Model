@@ -83,13 +83,17 @@ export function LiveRosterView(props: Props) {
   const { youX, oppX, projected } = useXgl(props);
   const you = useMemo(() => withCounted(rosters.you, projected.you), [rosters.you, projected.you]);
   const opp = useMemo(() => withCounted(rosters.opp, projected.opp), [rosters.opp, projected.opp]);
+  // One counted game a week: the games he can still play, not the one that will count.
+  const oneGame = !!props.league.format?.oneGame;
+  const all = (s: TeamSide): TeamSide =>
+    oneGame ? { ...s, players: s.players.map((p) => ({ ...p, gamesLeft: p.week?.games ?? 0 })) } : s;
   return (
     <RosterView
-      youXgl={youX}
-      oppXgl={oppX}
+      youXgl={oneGame ? undefined : youX}
+      oppXgl={oneGame ? undefined : oppX}
       league={props.league}
-      you={you}
-      opp={opp}
+      you={all(you)}
+      opp={all(opp)}
       youLineup={youLineup}
       oppLineup={oppLineup}
       youName={props.youName}
@@ -112,7 +116,8 @@ export function LiveWeekSchedule(props: Props) {
   const oppCrowded = useCrowdedDays(
     league, sides.opp.players, oppM, youM, sides.live.oppToday, sides.live.gameLeft, eligibility
   );
-  const { youX, oppX } = useXgl(props);
+  const xgl = useXgl(props);
+  const { youX, oppX } = league.format?.oneGame ? { youX: undefined, oppX: undefined } : xgl;
   return (
     <WeekSchedule
       league={league}

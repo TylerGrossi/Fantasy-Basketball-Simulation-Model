@@ -151,7 +151,9 @@ function pair(s: unknown): [number, number] {
 export function parseBox(
   summary: any,
   game: NbaGame,
-  value: (line: Record<string, number>) => Record<string, number>
+  value: (line: Record<string, number>) => Record<string, number>,
+  /** Points leagues: false, since a night's fantasy points are simply what he has. */
+  pace = true
 ): NbaLine[] {
   const out: NbaLine[] = [];
   /*
@@ -172,6 +174,7 @@ export function parseBox(
   const played = 1 - game.left;
   const paced = (line: Record<string, number>) => {
     if (played <= 0) return 0;
+    if (!pace) return Object.values(value(line)).reduce((a, b) => a + b, 0);
     const scale = Math.min(1, played);
     const z = value(Object.fromEntries(Object.entries(line).map(([k, v]) => [k, v / scale])));
     let total = 0;

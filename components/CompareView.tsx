@@ -1,5 +1,8 @@
 "use client";
 
+import { shownPool } from "@/lib/playerPool";
+import { pointParts } from "@/lib/percentiles";
+import type { LeagueFormat } from "@/lib/format";
 import { useState } from "react";
 import type { LeagueData, PoolPlayer } from "@/lib/league";
 import PlayerSearch from "./PlayerSearch";
@@ -53,14 +56,28 @@ export default function CompareView({ league }: { league: LeagueData }) {
       {a === b ? (
         <p className="caption">Pick two different players.</p>
       ) : (
-        pa && pb && <Comparison a={pa} b={pb} />
+        pa && pb && <Comparison a={pa} b={pb} format={league.format} />
       )}
     </>
   );
 }
 
-function Comparison({ a, b }: { a: PoolPlayer; b: PoolPlayer }) {
-  const specs: Spec[] = [
+/** A points league compares fantasy points: now, lately, and what they are made of. */
+function pointsSpecs(f: LeagueFormat, a: PoolPlayer, b: PoolPlayer): Spec[] {
+  const line = (p: PoolPlayer) => pointParts(f, p as unknown as Record<string, number>);
+  const pb = line(b);
+  const up = { higherIsBetter: true };
+  return [
+    { label: "FP/G", a: shownPool(a), b: shownPool(b), ...up },
+    { label: "Last 30", a: shownPool(a, "recent"), b: shownPool(b, "recent"), ...up },
+    { label: "Last 15", a: shownPool(a, "recent15"), b: shownPool(b, "recent15"), ...up },
+    ...line(a).map((x, i) => ({ label: x.label, a: x.pts, b: pb[i].pts, ...up })),
+    { label: "Games", a: a.gp ?? 0, b: b.gp ?? 0, ...up },
+  ];
+}
+
+function Comparison({ a, b, format }: { a: PoolPlayer; b: PoolPlayer; format?: LeagueFormat }) {
+  const specs: Spec[] = format?.kind === "points" ? pointsSpecs(format, a, b) : [
     { label: "Value", a: a.value, b: b.value, higherIsBetter: true, signed: true },
     { label: "PTS", a: a.PTS, b: b.PTS, higherIsBetter: true },
     { label: "REB", a: a.REB, b: b.REB, higherIsBetter: true },

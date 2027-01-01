@@ -3924,6 +3924,9 @@ table.sheet.lu-table .lu-pos {
   line-height: 1.1;
   flex: 0 0 auto;
 }
+/* Dynasty: this season and long term, each over its own column of the rows below. */
+.tp-cols { display: flex; gap: 0.5rem; margin-left: auto; padding-right: 1.45rem; }
+.tp-col { display: flex; flex-direction: column; align-items: flex-end; width: 3.4rem; white-space: nowrap; }
 .trade-panel-out .tp-total { color: var(--clay); }
 .trade-panel-in .tp-total { color: var(--cobalt); }
 
@@ -3965,6 +3968,7 @@ table.sheet.lu-table .lu-pos {
   white-space: nowrap;
 }
 .tp-pick-val { margin-left: auto; font-size: 0.85rem; font-weight: 700; flex: 0 0 auto; }
+.tp-pick-long { width: 3.4rem; text-align: right; margin-left: 0; }
 .tp-clear {
   align-self: flex-end;
   font: inherit;
@@ -9277,6 +9281,27 @@ table.sheet.st-table .sort-caret:not(.on) { display: none; }
   background: url("/logo-mark-winter.png") no-repeat 0 0 / 100% 100%;
 }
 
+/* ---- Settings: League format picker (components/FormatPicker.tsx) ---- */
+.fmt-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem 1rem; margin-bottom: 0.9rem; }
+.fmt-kind { display: block; color: var(--ink-2); font-size: 0.82rem; }
+.fmt-search { display: flex; gap: 0.5rem; max-width: 560px; }
+.fmt-search .field { flex: 1; min-width: 0; }
+.fmt-list { list-style: none; margin: 0.8rem 0 0; padding: 0; border-top: 1px solid var(--line); max-width: 760px; }
+.fmt-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.9rem; padding: 0.6rem 0; border-bottom: 1px solid var(--line); }
+.fmt-main { flex: 1 1 260px; min-width: 0; }
+.fmt-rules { display: block; color: var(--ink-3); font-size: 0.74rem; line-height: 1.45; overflow-wrap: anywhere; }
+.fmt-manual { margin-top: 1rem; max-width: 760px; }
+.fmt-manual > summary { cursor: pointer; font-weight: 600; padding: 0.3rem 0; }
+.fmt-form { display: grid; gap: 1.1rem; padding: 0.8rem 0 0.4rem; justify-items: start; }
+.fmt-form fieldset { border: 0; margin: 0; padding: 0; width: 100%; }
+.fmt-form legend { padding: 0; margin-bottom: 0.45rem; }
+.fmt-line { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+.fmt-line label { display: grid; gap: 0.25rem; }
+.fmt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.4rem 1.4rem; }
+.fmt-grid label { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; font-size: 0.86rem; }
+.fmt-grid .field { width: 5rem; min-width: 0; text-align: right; }
+.fmt-slots { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+
 /* ------------------------------------------ Streamers + Week Planner, schedule-first
    (owner, 2026-12-20, third rework: "I like the schedule, but I don't like the way we test
    people"). Both sections are day grids; the day headers carry your open lineup spots, and
@@ -9316,6 +9341,7 @@ table.sheet th.fs-day { padding: 0.15rem 0.1rem; text-align: center; }
   cursor: pointer;
   transition: border-color 120ms ease-out, background-color 120ms ease-out;
 }
+.fs-dayb:has(> :only-child) { justify-content: center; }
 .fs-dayb:hover { border-color: var(--cobalt); }
 .fs-dayb:active { transform: scale(0.96); }
 .fs-dayb.on { background: var(--cobalt-soft); border-color: var(--cobalt); }
@@ -9408,3 +9434,39 @@ td.fs-none { color: var(--line-strong); }
   .pl3-try { flex: 1 1 100%; }
   .fs-dayb { min-width: 2.9rem; }
 }
+
+/* ---- Points leagues: points by player ---- */
+.pp, .pp-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 1.2rem; align-items: start; }
+.pp-row { display: grid; grid-template-columns: 9.4rem minmax(0, 1fr) 2.2rem; align-items: center; gap: 0.5rem; min-height: 21px; font-size: 0.78rem; }
+.pp-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-track { height: 9px; }
+.pp-bar { display: block; height: 100%; border-radius: 2px; }
+.pp-v { text-align: right; }
+@media (max-width: 760px) {
+  .pp, .pp-two { grid-template-columns: minmax(0, 1fr); gap: 0.9rem; }
+}
+.ps-lost { color: var(--ink-3); }
+
+/* Points leagues: a week's matchups as score cards */
+.pr-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0.7rem; }
+.pr-card { display: grid; gap: 0.7rem; padding: 0.75rem 0.85rem; }
+.pr-line { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.86rem; color: var(--ink-2); }
+.pr-won .pr-line { color: var(--ink); font-weight: 700; }
+.pr-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-track { height: 5px; margin: 0.28rem 0; }
+.pr-track span { display: block; height: 100%; border-radius: 2px; background: var(--line-strong); }
+.pr-won .pr-track span { background: var(--cobalt); }
+.pr-sub { display: flex; justify-content: space-between; gap: 0.6rem; font-size: 0.74rem; color: var(--ink-3); }
+.pr-k { color: var(--ink-3); white-space: nowrap; }
+
+/* Points leagues: a player's game scores */
+.gs-bars { display: flex; align-items: stretch; gap: 3px; height: 180px; margin-top: 0.6rem; }
+.gs-col { flex: 1 1 0; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; }
+.gs-bar { display: block; background: var(--cobalt); border-radius: 2px 2px 0 0; min-height: 1px; }
+.gs-x { height: 1.1rem; font-size: 0.62rem; color: var(--ink-3); border-top: 1px solid var(--line-strong); padding-top: 0.15rem; }
+.gs-key { display: flex; justify-content: space-between; margin-top: 0.7rem; font-size: 0.8rem; color: var(--ink-2); }
+.gd-sheet-pts { display: flex; align-items: center; justify-content: center; gap: 0.7rem; padding: 0.55rem; font-size: 1.05rem; }
+.gd-sheet-dash { color: var(--ink-3); }
+.lu-totals-names .lu-total-row { grid-template-columns: minmax(0, 1fr) auto; }
+.lu-totals-names .lu-total-l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { .pr-k + td { white-space: normal; } }

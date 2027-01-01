@@ -20,7 +20,7 @@ const BOX_COLS = [
   "TO", "DD", "TW",
 ] as const;
 
-type BoxCol = (typeof BOX_COLS)[number];
+type BoxCol = (typeof BOX_COLS)[number] | "FPTS";
 type SortKey = "name" | BoxCol;
 type Dir = "asc" | "desc";
 
@@ -43,6 +43,7 @@ export function PlayerBoxTable({
   stats,
   lines,
   heat,
+  columns,
 }: {
   title: string;
   stats: string[];
@@ -53,9 +54,14 @@ export function PlayerBoxTable({
    * either way are tinted; a column missing from the map is left plain.
    */
   heat?: Record<string, Record<string, number>>;
+  /** Another format's columns (lib/format.ts boxColumns). */
+  columns?: string[];
 }) {
   // Biggest scorer first — the order the table had before it was sortable.
-  const [sort, setSort] = useState<{ key: SortKey; dir: Dir }>({ key: "PTS", dir: "desc" });
+  // A points league leads with each player's fantasy points.
+  const points = stats.includes("FPTS");
+  const cols = (columns ?? (points ? ["FPTS", ...BOX_COLS] : [...BOX_COLS])) as BoxCol[];
+  const [sort, setSort] = useState<{ key: SortKey; dir: Dir }>({ key: points ? "FPTS" : cols.includes("PTS") ? "PTS" : cols[0], dir: "desc" });
 
   const at = (l: BoxLine, stat: string) => l.v?.[stats.indexOf(stat)] ?? 0;
 
@@ -126,6 +132,7 @@ export function PlayerBoxTable({
     }
     // A counting stat with nothing in it is a real 0, not missing data (owner, 2026-10-29).
     // Only a percentage with no attempts stays "—": 0 of 0 is not 0%.
+    if (col === "FPTS") return get(col).toLocaleString("en-US", { maximumFractionDigits: 1 });
     return get(col).toLocaleString("en-US");
   };
 
@@ -163,7 +170,7 @@ export function PlayerBoxTable({
           <thead>
             <tr>
               <Th k="name" label="Starters" />
-              {BOX_COLS.map((c) => (
+              {cols.map((c) => (
                 <Th key={c} k={c} label={c} num />
               ))}
             </tr>
@@ -172,7 +179,7 @@ export function PlayerBoxTable({
             {played.map((l) => (
               <tr key={l.name} className={l.gp ? undefined : "row-muted"}>
                 <td className="rc-player"><PlayerLink name={l.name} /></td>
-                {BOX_COLS.map((c) => (
+                {cols.map((c) => (
                   <td className={`num ${heatClass(heat?.[l.name]?.[c])}`} key={c}>
                     {cell(l, c)}
                   </td>
@@ -181,7 +188,7 @@ export function PlayerBoxTable({
             ))}
             <tr className="rc-totals">
               <td>Totals</td>
-              {BOX_COLS.map((c) => (
+              {cols.map((c) => (
                 <td className="num" key={c}>
                   {cell(totals, c)}
                 </td>
@@ -197,7 +204,7 @@ export function PlayerBoxTable({
           <span className="wst-chip heat-up1">above</span>
           <span className="wst-chip heat-dn1">below</span>
           <span className="wst-chip heat-dn2">well below</span>
-          (1 and 2 standard errors of a week&rsquo;s average). TO counts fewer as better.
+          (1 and 2 standard errors of a week&rsquo;s average).{points ? "" : " TO counts fewer as better."}
         </p>
       )}
     </>

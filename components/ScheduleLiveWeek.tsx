@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { winPctText, type LeagueData, type Matchup, type TeamSide } from "@/lib/league";
+import { expectedText, winPctText, type LeagueData, type Matchup, type TeamSide } from "@/lib/league";
 import { remainingSide } from "@/lib/liveAdjust";
 import { useLiveWin } from "@/lib/useLiveSides";
 import type { WeekGames } from "@/lib/weekGames";
@@ -94,7 +94,7 @@ export default function ScheduleLiveWeek({
   return (
     <>
       <td className="num sched-proj">
-        {outcome.expectedCats.toFixed(1)}-{(outcome.categoryProbs.length - outcome.expectedCats).toFixed(1)}
+        {expectedText(outcome)}
       </td>
       <td
         className="num"
@@ -102,9 +102,13 @@ export default function ScheduleLiveWeek({
       >
         {winPctText(outcome.win)}
       </td>
+      {!league.format?.oneGame && (
+        <>
       <td className="num sched-proj">{n(mineGp)}</td>
       <td className="num sched-proj">{n(oppGp)}</td>
       <td className="num sched-proj">{avgGp == null ? "—" : avgGp.toFixed(1)}</td>
+        </>
+      )}
     </>
   );
 }

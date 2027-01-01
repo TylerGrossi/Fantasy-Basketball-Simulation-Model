@@ -1,3 +1,4 @@
+import { hiddenPages } from "@/lib/format";
 import { notFound } from "next/navigation";
 import SectionIndex, { type IndexStat } from "@/components/SectionIndex";
 import { careerPlayers, careerTotals, headToHead, managerTable } from "@/lib/career";
@@ -39,7 +40,7 @@ export default async function Page({
 
   const league = await loadLeague();
   const me = await myTeam(league);
-  const { sections } = navFor(league.seasonOver);
+  const { sections } = navFor(league.seasonOver, hiddenPages(league.format));
   const s = sections.find((x) => x.key === key);
   if (!s) notFound();
 
@@ -54,11 +55,19 @@ export default async function Page({
     <SectionIndex
       title={s.label}
       caption={captionFor(key, league)}
-      pages={s.pages}
+      pages={league.format?.kind === "points" ? s.pages.map((p) => ({ ...p, blurb: inPoints(p.blurb) })) : s.pages}
       stats={stats}
     />
   );
 }
+
+/** The index blurbs, for a league with no categories. */
+const inPoints = (b?: string) =>
+  b
+    ?.replace("Category totals", "Fantasy points")
+    .replace("Category leaders", "Team leaders")
+    .replace("category ranks", "stat ranks")
+    .replace("each category", "each stat");
 
 type League = Awaited<ReturnType<typeof loadLeague>>;
 type Stats = Record<string, IndexStat | undefined>;
@@ -94,7 +103,7 @@ function seasonStats(league: League, teamId: number): Stats {
     }
     out["/schedule"] = {
       value: `${mine.wins}–${mine.losses}${mine.ties ? `–${mine.ties}` : ""}`,
-      note: "category record",
+      note: league.format && league.format.kind !== "each" ? "record" : "category record",
     };
   }
 

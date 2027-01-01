@@ -144,8 +144,10 @@ export function buildWeekRecap(
   });
 
   // Players: the week's per-game value against the season pool, beside his season value.
-  const value = makeValuer(pool);
+  const value = makeValuer(pool, league.format);
   const seasonOf = new Map(pool.map((p) => [p.name, typeof p.value === "number" ? p.value : null]));
+  const points = league.format?.kind === "points";
+  const ptsOf = new Map(pool.map((p) => [p.name, Number((p as unknown as Record<string, number>).FPTS) || null]));
   const players: RecapPlayer[] = [];
   for (const [tid, lines] of Object.entries(box?.periods[String(period)] ?? {})) {
     for (const l of lines) {
@@ -157,14 +159,15 @@ export function buildWeekRecap(
         teamId: Number(tid),
         gp: l.gp,
         perGame,
-        week: split.off + split.def + split.other,
-        season: seasonOf.get(l.name) ?? null,
+        // A points league counts plain fantasy points; elsewhere, the league value.
+        week: points ? (perGame.FPTS ?? 0) : split.off + split.def + split.other,
+        season: (points ? ptsOf : seasonOf).get(l.name) ?? null,
       });
     }
   }
 
   // Best single games: each counted day, scored as Game Day scores a final.
-  const gameValue = makeGameValuer(pool, gameSpread);
+  const gameValue = makeGameValuer(pool, gameSpread, league.format);
   const games: RecapGame[] = [];
   const stats = logs?.stats ?? league.stats;
   for (const [tid, lines] of Object.entries(logs?.periods[String(period)] ?? {})) {

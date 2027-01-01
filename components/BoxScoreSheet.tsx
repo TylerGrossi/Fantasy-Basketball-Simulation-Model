@@ -4,6 +4,7 @@ import {
   type AcquisitionSummary,
   type LeagueData,
 } from "@/lib/league";
+import { FPTS } from "@/lib/format";
 
 /**
  * The pieces of ESPN's own box-score page — category sheet, acquisition line, per-player
@@ -20,7 +21,8 @@ export function tally(league: LeagueData, a: number[], b: number[]) {
   let win = 0;
   let loss = 0;
   let tie = 0;
-  for (const c of league.categories) {
+  // Points league: the total is the only result (lib/format.ts); the stats beside it are detail.
+  for (const c of league.format?.kind === "points" ? [FPTS] : league.categories) {
     const x = categoryValue(league.stats, a, c);
     const y = categoryValue(league.stats, b, c);
     if (x === y) tie += 1;
@@ -28,6 +30,14 @@ export function tally(league: LeagueData, a: number[], b: number[]) {
     else loss += 1;
   }
   return { win, loss, tie };
+}
+
+/** The two numbers on a scoreboard: categories won, or fantasy points in a points league. */
+export function boardScore(league: LeagueData, a: number[], b: number[]) {
+  const t = tally(league, a, b);
+  if (league.format?.kind !== "points") return { you: t.win, opp: t.loss, tie: t.tie };
+  const n = (v: number[]) => Math.round(categoryValue(league.stats, v, FPTS) * 10) / 10;
+  return { you: n(a), opp: n(b), tie: 0 };
 }
 
 /**
@@ -57,6 +67,9 @@ export function CategorySheet({
   const you = tally(league, youVec, oppVec);
   const opp = { win: you.loss, loss: you.win, tie: you.tie };
   const lower = new Set(league.lowerIsBetter);
+  const points = league.format?.kind === "points";
+  // A points week has one number a side, and the board above is it.
+  if (points) return null;
   return (
     <>
       <div className="table-scroll cs-horiz">

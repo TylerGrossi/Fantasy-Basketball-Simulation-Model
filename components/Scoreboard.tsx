@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { AcquisitionLine, CategorySheet, tally } from "./BoxScoreSheet";
+import { AcquisitionLine, CategorySheet, boardScore } from "./BoxScoreSheet";
 import Board from "./Board";
 import ScoreboardTabs from "./ScoreboardTabs";
 import type { AcquisitionSummary, LeagueData, Matchup } from "@/lib/league";
@@ -75,7 +75,7 @@ export default function Scoreboard({
     liveEnabled
   );
 
-  const rec = useMemo(() => tally(league, live.you, live.opp), [league, live.you, live.opp]);
+  const rec = useMemo(() => boardScore(league, live.you, live.opp), [league, live.you, live.opp]);
   const hasGamesLeft =
     you.projVar.some((v) => v > 0) || oppSide.projVar.some((v) => v > 0);
 
@@ -85,8 +85,8 @@ export default function Scoreboard({
     <Board
       youName={youName}
       oppName={oppName}
-      youScore={rec.win}
-      oppScore={rec.loss}
+      youScore={rec.you}
+      oppScore={rec.opp}
       tie={rec.tie}
       status={hasGamesLeft ? "In progress" : "Final"}
     />

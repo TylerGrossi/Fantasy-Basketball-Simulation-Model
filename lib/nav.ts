@@ -383,11 +383,11 @@ const OFFSEASON_FIRST = "/draft-recap";
  * out-of-season page still resolves to its section when someone opens it directly — the
  * pages are hidden from the menus, not disowned by them.
  */
-export function navFor(seasonOver: boolean): { flat: NavEntry[]; sections: Section[] } {
+export function navFor(seasonOver: boolean, hidden: string[] = []): { flat: NavEntry[]; sections: Section[] } {
   // HIDDEN_FROM_NAV applies in BOTH branches — an in-season early return that skipped it
   // would put a hidden page back in the menus for half the year.
   const keep = (href: string) =>
-    !HIDDEN_FROM_NAV.includes(href) && (seasonOver ? !IN_SEASON_ONLY.includes(href) : true);
+    !HIDDEN_FROM_NAV.includes(href) && !hidden.includes(href) && (seasonOver ? !IN_SEASON_ONLY.includes(href) : true);
   // Offseason-only promotion. Gated on `seasonOver` rather than left to run always: with
   // /draft hidden it happens to be a no-op either way, but un-hiding it later must not
   // silently start reordering the in-season menus too.

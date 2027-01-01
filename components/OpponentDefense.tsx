@@ -1,5 +1,7 @@
 "use client";
 
+import { valueText } from "@/lib/format";
+import { useFormat } from "@/lib/formatContext";
 import { useMemo } from "react";
 import type { PoolPlayer } from "@/lib/league";
 import { averageLine, usePlayerGames, type PlayerGame } from "@/lib/playerGames";
@@ -44,7 +46,8 @@ export default function OpponentDefense({
 }) {
   const { games, loading } = usePlayerGames(playerId, pool, season);
   const defense = useTeamDefense();
-  const value = useMemo(() => makeValuer(pool), [pool]);
+  const format = useFormat();
+  const value = useMemo(() => makeValuer(pool, format), [pool, format]);
 
   const rows = useMemo(() => {
     if (!defense) return [];
@@ -85,7 +88,7 @@ export default function OpponentDefense({
                   <th className="num">PTS</th>
                   <th className="num">REB</th>
                   <th className="num">AST</th>
-                  <th className="num">Val</th>
+                  <th className="num">{format?.kind === "points" ? "FP/G" : "Val"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -101,8 +104,7 @@ export default function OpponentDefense({
                       <td className="num">{c("REB")}</td>
                       <td className="num">{c("AST")}</td>
                       <td className="num pd-split-v">
-                        {v >= 0 ? "+" : ""}
-                        {v.toFixed(1)}
+                        {valueText(format, v, 1)}
                       </td>
                     </tr>
                   );

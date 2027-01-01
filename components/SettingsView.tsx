@@ -4,7 +4,10 @@ import { useRouter } from "next/navigation";
 import type { LeagueData } from "@/lib/league";
 import { useSettings } from "@/lib/useSettings";
 import { TEAM_COOKIE } from "@/lib/teamCookie";
-import { DEFAULT_TEAM_NAME } from "@/lib/defaultTeam";
+import { defaultTeam } from "@/lib/defaultTeam";
+import { FORMAT_COOKIE } from "@/lib/format";
+import { TEAM_BASE } from "@/lib/sleeperIds";
+import FormatPicker from "./FormatPicker";
 
 /**
  * Settings. Stored in localStorage, so they survive restarts and deploys — unlike the
@@ -39,10 +42,35 @@ export default function SettingsView({
     router.refresh();
   }
 
+  // A Sleeper league's team is part of its own cookie (lib/format.ts).
+  const sleeper = league.format?.platform === "sleeper" ? league.format : null;
+  function chooseSleeperTeam(id: number) {
+    const value = `${sleeper!.id}:${id - TEAM_BASE}`;
+    document.cookie = `${FORMAT_COOKIE}=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
+    router.refresh();
+  }
+
   return (
     <>
+      <FormatPicker format={league.format} leagueName={league.leagueName ?? "My league"} error={league.formatError} />
+
       <h2>Team</h2>
       <p className="caption">Which team in your league the app analyzes.</p>
+      {sleeper ? (
+        <select
+          className="field field-select"
+          value={sleeper.teamId ?? league.teams[0]?.id}
+          onChange={(e) => chooseSleeperTeam(Number(e.target.value))}
+          aria-label="Team"
+          style={{ minWidth: 260 }}
+        >
+          {league.teams.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      ) : (
       <select
         className="field field-select"
         value={settings.teamName}
@@ -51,15 +79,10 @@ export default function SettingsView({
         aria-label="Team"
         style={{ minWidth: 260 }}
       >
-        {/* The app's real default is DEFAULT_TEAM_NAME, not the first team in the export
-            — this said "Default (Born In The Darkness)" while every page was in fact
-            analysing VJ Maxx. Falls back to the first team only if that name is not in
-            this league, which is the same order resolveTeam uses. */}
+        {/* The same default resolveTeam uses, so the label names the team the pages show. */}
         <option value="">
           Default (
-          {league.teams.find((t) => t.name.trim() === DEFAULT_TEAM_NAME)?.name.trim() ??
-            league.teams[0]?.name ??
-            "—"}
+          {defaultTeam(league)?.name.trim() ?? "—"}
           )
         </option>
         {league.teams.map((t) => (
@@ -68,6 +91,7 @@ export default function SettingsView({
           </option>
         ))}
       </select>
+      )}
 
       <h2>Roster</h2>
       <label className="check">

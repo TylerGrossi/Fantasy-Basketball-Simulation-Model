@@ -96,6 +96,8 @@ interface Props {
   players: SeasonPlayer[];
   /** Team season totals, the denominator for "% of total". */
   teamTotals: Record<string, number>;
+  /** Another category format's scored categories: the only columns shown. */
+  categories?: string[];
 }
 
 /**
@@ -106,7 +108,7 @@ interface Props {
  * nothing to re-fetch. It is handed just the rows it draws (see the trimLeague note in
  * AGENTS.md); the whole league object must never cross this boundary.
  */
-export default function SeasonStatsView({ players, teamTotals }: Props) {
+export default function SeasonStatsView({ players, teamTotals, categories }: Props) {
   const [group, setGroup] = useState<keyof typeof GROUPS>("Overview");
   const [mode, setMode] = useState<Mode>("total");
   const [sort, setSort] = useState<{ key: string; desc: boolean }>({
@@ -114,7 +116,7 @@ export default function SeasonStatsView({ players, teamTotals }: Props) {
     desc: true,
   });
 
-  const cols = GROUPS[group];
+  const cols = useMemo(() => GROUPS[group].filter((c) => !categories || categories.includes(c.key)), [group, categories]);
   // The roster's summed total value: the denominator for Value's "% of total".
   const teamValue = useMemo(
     () => players.reduce((a, p) => a + (p.value ?? 0) * p.gp, 0),

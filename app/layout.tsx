@@ -2,7 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import Nav from "@/components/Nav";
 import NavProgress from "@/components/NavProgress";
-import { loadLeague } from "@/lib/loadLeague";
+import { loadHome } from "@/lib/loadLeague";
+import LeagueRefresh from "@/components/LeagueRefresh";
 import "./globals.css";
 
 const DESCRIPTION =
@@ -71,7 +72,9 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Only the boolean crosses into the client component — never the league object, which
   // would be serialised into the payload of EVERY page (see trimLeague in loadLeague.ts).
-  const { seasonOver } = await loadLeague();
+  // The site's own league on purpose: reading the picked format's cookie here would stop
+  // every page from being prerendered. Nav reads that cookie in the browser instead.
+  const { seasonOver } = await loadHome();
   return (
     // suppressHydrationWarning: the winter script below sets data-holiday on <html> before
     // React hydrates, which would otherwise read as a server/client attribute mismatch.
@@ -93,6 +96,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             under a Suspense boundary — without this the build fails on /_not-found. */}
         <Suspense>
           <NavProgress />
+          <LeagueRefresh />
           <Nav seasonOver={seasonOver} />
         </Suspense>
         {/*

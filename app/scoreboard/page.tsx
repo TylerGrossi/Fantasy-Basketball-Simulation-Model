@@ -1,3 +1,4 @@
+import { boxColumns } from "@/lib/format";
 import BenchView from "@/components/BenchView";
 import LiveBoxScores from "@/components/LiveBoxScores";
 import MatchupDeck from "@/components/MatchupDeck";
@@ -14,7 +15,7 @@ import { buildWeekRecap } from "@/components/WeekRecap";
 import WeekSelect from "@/components/WeekSelect";
 import { buildFutureWeek } from "@/lib/futureWeek";
 import LiveSeed from "@/components/LiveSeed";
-import { liveSeed } from "@/lib/liveMatchup";
+import { seedFor } from "@/lib/liveFormat";
 import { periodLabel } from "@/lib/league";
 import { buildSeasonPack } from "@/lib/seasonOdds";
 import {
@@ -56,6 +57,12 @@ export default async function Page({
   const demo = sp.demo === "1";
   const league = await loadLeague();
   const me = await myTeam(league);
+
+  if (league.format?.kind === "roto") {
+    return <p className="notice">A roto league has no weekly matchups. The standings are on Home.</p>;
+  }
+  // One counted game a week (Sleeper Lock-In): no crowded nights, so no Bench section.
+  const oneGame = !!league.format?.oneGame;
 
   const weeks = weekOptions(league, me.id);
   const asked = Number(sp.period);
@@ -153,7 +160,8 @@ export default async function Page({
       </>
     );
   }
-  const liveOn = !demo && !fw;
+  // A Sleeper league has no ESPN feed: its pages re-render instead (LeagueRefresh).
+  const liveOn = !demo && !fw && league.format?.platform !== "sleeper";
 
   // Same box lines / acquisition data the recap uses, for THIS period — populated because
   // the exporter always includes the currently-active period even when the schedule table
@@ -224,7 +232,7 @@ export default async function Page({
   // Live totals fetched HERE, so the first paint is current — not the export's snapshot
   // swapped for live numbers a second later (owner, 2026-10-21). Null (demo, or ESPN
   // slow) paints the snapshot as before; see LiveSeed.
-  const seed = liveOn ? await liveSeed(league.period, me.id) : null;
+  const seed = liveOn ? await seedFor(league, league.period, me.id) : null;
   const period = wk.period;
 
   return (
@@ -239,10 +247,10 @@ export default async function Page({
       <nav className="cm-jump" aria-label="Sections">
         <a href="#scoreboard">{fw ? "Schedule" : "Scoreboard"}</a>
         <a href="#odds">Win Prob</a>
-        <a href="#projections">Projections</a>
+        <a href="#projections">{oneGame ? "Lock" : "Projections"}</a>
         <a href="#streamers">Streamers</a>
         <a href="#planner">Planner</a>
-        {!fw && <a href="#bench">Bench</a>}
+        {!fw && !oneGame && <a href="#bench">Bench</a>}
       </nav>
       </div>
       {/* Each section's own address: /scoreboard#streamers etc. The URL follows your
@@ -300,6 +308,8 @@ export default async function Page({
           />
           <MatchupDeck
             box={
+              // One counted score a player: the lock table below has them all.
+              oneGame ? undefined :
               // Live from ESPN (players' matchup-to-date lines, games in progress
               // included), painted from the exported lines first.
               <LiveBoxScores
@@ -307,6 +317,7 @@ export default async function Page({
                 teamId={me.id}
                 live={liveOn}
                 stats={league.stats}
+                columns={boxColumns(league.format, league.categories)}
                 youName={r.youName}
                 oppName={r.oppName}
                 snapshotYou={you.current}
@@ -389,7 +400,7 @@ export default async function Page({
       </section>
 
       {/* Bench Strategy: not on a future week (owner, 2026-12-06). */}
-      {!fw && (
+      {!fw && !oneGame && (
       <section id="bench" className="cm-sec">
         <h2 className="cm-h">Bench Strategy</h2>
         <BenchView

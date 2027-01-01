@@ -1,5 +1,6 @@
 "use client";
 
+import { shownValue, valueLabel, words, type LeagueFormat, type Words } from "@/lib/format";
 import { useMemo } from "react";
 import type { LeagueData, Matchup } from "@/lib/league";
 import { sideMoments } from "@/lib/league";
@@ -7,6 +8,7 @@ import { analyzeBench } from "@/lib/bench";
 import { useLiveSides, useProjectedSides } from "@/lib/useLiveSides";
 import type { CrowdedDay } from "@/lib/crowdedDays";
 import { useCrowdedDays } from "@/lib/useCrowdedDays";
+import { startingLayout } from "@/lib/gaugeSides";
 import { useMoveWindow } from "@/lib/useMoveWindow";
 import { dayLabel } from "@/lib/dates";
 import LiveBadge from "./LiveBadge";
@@ -76,6 +78,7 @@ export default function BenchView({
     );
   }
 
+  const t = words(league);
   const { playAll, benchAll, benchAllBetter } = analysis;
   const catsDiff = playAll.expectedCats - benchAll.expectedCats;
   const winDiff = (playAll.win - benchAll.win) * 100;
@@ -100,6 +103,9 @@ export default function BenchView({
     <>
       <LiveBadge {...live} generatedAt={league.generatedAt} />
 
+      {/* A points league: every game played adds points, so there is no lead to sit on. */}
+      {!t.points && (
+      <>
       <p className="caption ctx">
         Late in a matchup you can lock in a lead by sitting everyone: banked totals cannot
         go down. This compares playing out the rest of the week with sitting the whole
@@ -165,6 +171,9 @@ export default function BenchView({
         </table>
       </div>
 
+      </>
+      )}
+
       <h3 className="bn-h">Crowded days: who to sit</h3>
       {crowded == null ? (
         <p className="caption">This export has no daily schedule, so crowded days cannot be read.</p>
@@ -177,12 +186,12 @@ export default function BenchView({
         <>
           <p className="caption ctx">
             Days not everyone with a game can start: more than {win.slots} playing, or too many
-            at one position. Every legal lineup (PG, SG, SF, PF, C, G, F, UTIL) is scored against
-            this matchup and compared with starting by season value. <b>One game</b> is what that player&apos;s game that
-            night adds to expected categories and win chance (negative means it hurts you).
+            at one position. Every legal lineup ({[...new Set(startingLayout(league))].join(", ")}) is scored against
+            this matchup and compared with starting by season {t.points ? "FP/G" : "value"}. <b>One game</b> is what that player&apos;s game that
+            night adds to {t.points ? "projected points" : "expected categories"} and win chance (negative means it hurts you).
           </p>
           {crowded.map((d) => (
-            <CrowdedDayCard key={d.date} day={d} categories={league.categories} />
+            <CrowdedDayCard key={d.date} day={d} categories={league.categories} t={t} format={league.format} />
           ))}
         </>
       )}
@@ -203,7 +212,8 @@ const lastName = (n: string) => {
  * numbers in brackets — what each sat player's game is worth, and how far ahead of the
  * next-best option (his closest one-for-one swap) the call is, without naming that player.
  */
-function CrowdedDayCard({ day, categories }: { day: CrowdedDay; categories: string[] }) {
+function CrowdedDayCard({ day, categories, t, format }: { day: CrowdedDay; categories: string[]; t: Words; format?: LeagueFormat }) {
+  const dp = t.points ? 1 : 3;
   const sits = day.players.filter((p) => p.recSit);
   return (
     <section className="bn-day">
@@ -225,11 +235,11 @@ function CrowdedDayCard({ day, categories }: { day: CrowdedDay; categories: stri
               <span key={p.name}>
                 {i > 0 && "; "}
                 {sits.length > 1 && `${lastName(p.name)}: `}
-                <span className="mono">{signed(p.gameCats, 3)}</span> cats and{" "}
+                <span className="mono">{signed(p.gameCats, dp)}</span> {t.unit} and{" "}
                 <span className="mono">{signed(p.gameWinPct, 1)}%</span> win;{" "}
                 {p.swapCats != null ? (
                   <>
-                    <span className="mono">{Math.abs(p.swapCats).toFixed(3)}</span> cats better than
+                    <span className="mono">{Math.abs(p.swapCats).toFixed(dp)}</span> {t.unit} better than
                     the next-best option
                   </>
                 ) : (
@@ -248,11 +258,11 @@ function CrowdedDayCard({ day, categories }: { day: CrowdedDay; categories: stri
               <th>Slot</th>
               <th>Player</th>
               <th>Pos</th>
-              <th className="num">Value</th>
-              <th className="num">One game: cats</th>
+              <th className="num">{valueLabel(format)}</th>
+              <th className="num">One game: {t.unit}</th>
               <th className="num">One game: win %</th>
-              <th>Swap (xCats)</th>
-              <th>Moves most</th>
+              <th>{t.points ? "Swap" : "Swap (xCats)"}</th>
+              {!t.points && <th>Moves most</th>}
               <th>Call</th>
             </tr>
           </thead>
@@ -270,8 +280,8 @@ function CrowdedDayCard({ day, categories }: { day: CrowdedDay; categories: stri
                     <PlayerLink name={p.name} /> <span className="bn-note">{p.nbaTeam}</span>
                   </td>
                   <td className="mono bn-cats">{p.positions?.join(", ") || "?"}</td>
-                  <td className="num">{p.value.toFixed(1)}</td>
-                  <td className={`num${p.gameCats < 0 ? " bn-neg" : ""}`}>{signed(p.gameCats, 3)}</td>
+                  <td className="num">{shownValue(format, p.value).toFixed(1)}</td>
+                  <td className={`num${p.gameCats < 0 ? " bn-neg" : ""}`}>{signed(p.gameCats, dp)}</td>
                   <td className={`num${p.gameWinPct < 0 ? " bn-neg" : ""}`}>{signed(p.gameWinPct, 1)}%</td>
                   <td
                     className="bn-swap"
@@ -284,15 +294,17 @@ function CrowdedDayCard({ day, categories }: { day: CrowdedDay; categories: stri
                     ) : (
                       <>
                         {p.recSit ? `for ${lastName(p.swapWith)}` : `${lastName(p.swapWith)} in`}{" "}
-                        <span className="mono">{signed(p.swapCats, 3)}</span>
+                        <span className="mono">{signed(p.swapCats, dp)}</span>
                       </>
                     )}
                   </td>
+{!t.points && (
                   <td className="mono bn-cats">
                     {top.length === 0
                       ? "-"
                       : top.map(([c, x]) => `${c} ${signed(x, 1)}`).join(", ")}
                   </td>
+                  )}
                   <td className={`bn-better ${p.recSit ? "bench" : "play"}`}>
                     {p.recSit ? "Sit" : "Start"}
                   </td>

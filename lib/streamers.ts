@@ -24,8 +24,9 @@
 import type { FreeAgent, LeagueData, PlayerRow } from "./league";
 import { playerMoments, playerRank, rowMoments, shiftGames } from "./league";
 import type { Moments } from "./probability";
-import { categoryProbabilities, matchupOutcome, subtractMoments, addMoments } from "./probability";
+import { expectedScore, matchupOutcome, subtractMoments, addMoments } from "./probability";
 import { seatDay, type SeatRule } from "./seatRule";
+import { oneGameStreamers } from "./oneGame";
 
 export interface StreamerResult {
   /** The free agent to add. */
@@ -130,7 +131,7 @@ export interface SeasonHorizon {
    * week's row of a player who is OUT carries a cut-down line: on 2027-01-01 Jalen Johnson
    * read 14.5 points a game instead of 20.5, and passed as a free drop. Absent = the row's.
    */
-  ahead?: Map<string, { avg: number[] }>;
+  ahead?: Map<string, { avg: number[]; value: number }>;
 }
 
 /** Anyone the lineup rule can seat: a roster player or a free agent. */
@@ -181,6 +182,7 @@ export function analyzeStreamers(
   oppMoments: Moments,
   options: StreamerOptions = {}
 ): { baseline: { win: number; expectedCats: number }; results: StreamerResult[] } {
+  if (league.format?.oneGame) return oneGameStreamers(league, roster, teamMoments, oppMoments, options);
   const {
     hasOpenSpot = false,
     untouchables = new Set<string>(),
@@ -226,13 +228,13 @@ export function analyzeStreamers(
     let full: Moments = { mu: league.stats.map(() => 0), var: league.stats.map(() => 0) };
     const line = (p: PlayerRow) => horizon.ahead?.get(p.name)?.avg ?? p.avg;
     for (const p of roster) full = addMoments(full, m(line(p)));
-    const even = categoryProbabilities(league, full, full).reduce((a, b) => a + b, 0);
+    const even = expectedScore(league, full, full);
     const perDrop = new Map(roster.map((p) => [p.name, subtractMoments(full, m(line(p)))]));
     return (drop: PlayerRow, add: FreeAgent) => {
       const without = perDrop.get(drop.name);
       if (!without) return 0;
       const swapped = addMoments(without, m(add.avg));
-      const cats = categoryProbabilities(league, swapped, full).reduce((a, b) => a + b, 0);
+      const cats = expectedScore(league, swapped, full);
       return (even - cats) * horizon.weeks;
     };
   })();
@@ -292,7 +294,7 @@ export function analyzeStreamers(
       // the category correlation does not touch. The win chance (the correlated draw,
       // the expensive part) is taken once per free agent, for his best move, below:
       // ~1,800 full matchups per render became ~130.
-      const expectedCats = categoryProbabilities(league, mine, oppMoments).reduce((a, b) => a + b, 0);
+      const expectedCats = expectedScore(league, mine, oppMoments);
       const deltaCats = expectedCats - base.expectedCats;
       // The best DROP is the one that leaves the most after the season's bill, not the
       // one that helps this week most — that is how Edwards kept being picked.

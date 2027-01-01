@@ -1,6 +1,7 @@
+import { boxColumns } from "@/lib/format";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { AcquisitionLine, CategorySheet, PlayerBoxTable, tally } from "./BoxScoreSheet";
+import { AcquisitionLine, CategorySheet, PlayerBoxTable, boardScore, tally } from "./BoxScoreSheet";
 import Board from "./Board";
 import WeekStory, { DayGrid } from "./WeekStory";
 import BoxDayToggle from "./BoxDayToggle";
@@ -88,7 +89,7 @@ export function buildWeekRecap({
   const youAcq = isHome ? mine.homeAcq : mine.awayAcq;
   const oppAcq = isHome ? mine.awayAcq : mine.homeAcq;
 
-  const score = tally(league, you, opp);
+  const score = boardScore(league, you, opp);
 
   const linesFor = (id: number) => box?.periods[String(period)]?.[String(id)] ?? [];
   const gp = (id: number) => linesFor(id).reduce((a, l) => a + (l.gp || 0), 0);
@@ -111,8 +112,8 @@ export function buildWeekRecap({
     <Board
       youName={name(teamId)}
       oppName={name(oppId)}
-      youScore={score.win}
-      oppScore={score.loss}
+      youScore={score.you}
+      oppScore={score.opp}
       tie={score.tie}
       status="Final"
       youMeta={record(teamId)}
@@ -134,6 +135,7 @@ export function buildWeekRecap({
       <div className="rc-strip">
         {result.games.map((g) => {
           const home = tally(league, g.home, g.away);
+          const pts = league.format?.kind === "points" ? boardScore(league, g.home, g.away) : null;
           const shown = g.homeId === teamId || g.awayId === teamId;
           const yours = g.homeId === myTeamId || g.awayId === myTeamId;
           return (
@@ -146,12 +148,12 @@ export function buildWeekRecap({
             >
               <RcSide
                 name={name(g.homeId)}
-                score={`${home.win}-${home.loss}-${home.tie}`}
+                score={pts ? pts.you.toFixed(1) : `${home.win}-${home.loss}-${home.tie}`}
                 won={home.win > home.loss}
               />
               <RcSide
                 name={name(g.awayId)}
-                score={`${home.loss}-${home.win}-${home.tie}`}
+                score={pts ? pts.opp.toFixed(1) : `${home.loss}-${home.win}-${home.tie}`}
                 won={home.loss > home.win}
               />
             </Link>
@@ -190,24 +192,28 @@ export function buildWeekRecap({
         data={story}
         focus={{ name: name(teamId), abbrev: abbrev(teamId) }}
         opp={{ name: name(oppId), abbrev: abbrev(oppId) }}
+        points={league.format?.kind === "points"}
       />
     </>
   );
 
+  const columns = boxColumns(league.format, league.categories);
   const lines = (id: number) => box?.periods[String(period)]?.[String(id)] ?? [];
 
   return {
     oppId,
     board,
     matchup,
+    // One counted score a player: Points by player above already lists them all.
     // Each team panel: the box score, or the same players day by day (owner, 2026-11-10).
-    mine: (
+    mine: league.format?.oneGame ? null : (
       <BoxDayToggle
         box={
           <PlayerBoxTable
             title={`${name(teamId)} box score`}
             stats={box?.stats ?? league.stats}
             lines={lines(teamId)}
+            columns={columns}
             heat={story.focus.heat}
           />
         }
@@ -223,13 +229,14 @@ export function buildWeekRecap({
         hasDays={story.gameDates.length > 0 && story.focus.players.length > 0}
       />
     ),
-    opp: (
+    opp: league.format?.oneGame ? null : (
       <BoxDayToggle
         box={
           <PlayerBoxTable
             title={`${name(oppId)} box score`}
             stats={box?.stats ?? league.stats}
             lines={lines(oppId)}
+            columns={columns}
             heat={story.opp.heat}
           />
         }

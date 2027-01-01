@@ -1,8 +1,10 @@
 "use client";
 
+import GameSpread from "./GameSpread";
 import { useEffect, useMemo, useState } from "react";
 import type { LeagueData, PoolPlayer } from "@/lib/league";
 import type { ArchivedPool } from "@/lib/loadLeague";
+import { FormatProvider, useFormat } from "@/lib/formatContext";
 import GameLog from "./GameLog";
 import InjuryLog from "./InjuryLog";
 import PlayerSearch from "./PlayerSearch";
@@ -24,7 +26,7 @@ import {
 } from "@/lib/playerPool";
 import {
   MIN_GP,
-  STAT_GROUPS,
+  statGroups,
   formatStat,
   gamesFor,
   percentileRows,
@@ -162,14 +164,16 @@ export default function PlayerCardView({
       </div>
 
       {p && (
-        <PlayerDetail
-          p={p}
-          pool={pool}
-          bio={bio}
-          season={league.season}
-          archives={archives}
-          onPick={setName}
-        />
+        <FormatProvider format={league.format}>
+          <PlayerDetail
+            p={p}
+            pool={pool}
+            bio={bio}
+            season={league.season}
+            archives={archives}
+            onPick={setName}
+          />
+        </FormatProvider>
       )}
     </>
   );
@@ -242,6 +246,8 @@ function PlayerDetail({
   /** Switch the whole card to another player — the scatter's dots are clickable. */
   onPick: (name: string) => void;
 }) {
+  const format = useFormat();
+  const points = format?.kind === "points";
   const [code, sev] = playerStatus(p.status);
   const shot = headshotUrl(p.playerId);
   const fantasyTeam = p.owner === "FA" ? "Free Agent" : p.owner;
@@ -349,8 +355,8 @@ function PlayerDetail({
   // purposes, so the season bars count as qualified (see percentileRows `inBlend`).
   const inBlend = p.statSource === "blend" && rp.statSource === "current";
   const rows = useMemo(
-    () => percentileRows(src.pool, rp, active, inBlend),
-    [src.pool, rp, active, inBlend]
+    () => percentileRows(src.pool, rp, active, inBlend, format),
+    [src.pool, rp, active, inBlend, format]
   );
   const byKey = new Map(rows.map((r) => [r.spec.key, r]));
 
@@ -391,7 +397,7 @@ function PlayerDetail({
                 look like they disagree. */}
             {p.statSource === "blend" && rp.statSource === "current" && (
               <div className="pd-source">
-                {rp.gp} {rp.gp === 1 ? "game" : "games"} into 2026-27 — Value blends in
+                {rp.gp} {rp.gp === 1 ? "game" : "games"} into 2026-27 — {points ? "FP/G" : "Value"} blends in
                 2025-26 until 10 games
               </div>
             )}
@@ -423,7 +429,7 @@ function PlayerDetail({
               player who has not played yet is shown on last season's archive, and the
               current pool's copy of that line is valued against a different pool — so the
               table's VAL and the Total Value bar printed two numbers for one season. */}
-          <WindowTable p={rp} />
+          <WindowTable p={rp} points={points} />
           <RollingValue
             key={`rv-${src.season}`}
             playerId={p.playerId}
@@ -507,7 +513,7 @@ function PlayerDetail({
             <span>Average</span>
             <span>Great</span>
           </div>
-          {STAT_GROUPS.map((group) => (
+          {statGroups(format).map((group) => (
             <section className="pct-group" key={group.title}>
               <h3 className="pct-group-h">{group.title}</h3>
               {group.stats.map((spec) => {
@@ -549,10 +555,14 @@ function PlayerDetail({
               {/* Every panel follows the season picker (owner, 2026-10-21): the picked
                   season's row (`rp`) against that season's pool, and that season's game
                   log below — not the bars on one season and the rest on another. */}
-              <CategoryShape player={rp} pool={src.pool} inBlend={inBlend} />
+              {points ? (
+                <GameSpread key={`gs-${p.playerId ?? p.name}-${src.season}`} playerId={p.playerId} pool={src.pool} season={src.season} />
+              ) : (
+                <CategoryShape player={rp} pool={src.pool} inBlend={inBlend} />
+              )}
               <SimilarPlayers player={rp} pool={src.pool} />
             </div>
-            <UsageEfficiency player={rp} pool={src.pool} onPick={onPick} />
+            {!points && <UsageEfficiency player={rp} pool={src.pool} onPick={onPick} />}
           </>
         )}
 
@@ -719,7 +729,7 @@ const toneOf = (v: number) =>
  *
  * A window with no games prints dashes rather than zeros — no games is not a bad line.
  */
-function WindowTable({ p }: { p: PoolPlayer }) {
+function WindowTable({ p, points }: { p: PoolPlayer; points?: boolean }) {
   /*
    * A row prints whenever it has games. Nothing else.
    *
@@ -744,7 +754,7 @@ function WindowTable({ p }: { p: PoolPlayer }) {
     const gp = gamesFor(p, r.basis);
     return { ...r, gp, has: gp > 0 };
   });
-  const cats: StatKey[] = ["PTS", "REB", "AST", "STL", "BLK", "TO"];
+  const cats: StatKey[] = [...(points ? (["FPTS"] as const) : []), "PTS", "REB", "AST", "STL", "BLK", "TO"];
 
   return (
     <div className="pd-wt-wrap">
@@ -756,7 +766,7 @@ function WindowTable({ p }: { p: PoolPlayer }) {
             {cats.map((c) => (
               <th key={c}>{c}</th>
             ))}
-            <th className="pd-wt-val">Val</th>
+            {!points && <th className="pd-wt-val">Val</th>}
           </tr>
         </thead>
         <tbody>
@@ -768,11 +778,11 @@ function WindowTable({ p }: { p: PoolPlayer }) {
                 <td>{r.has ? r.gp : "—"}</td>
                 {cats.map((c) => {
                   const x = r.has ? statValue(p, c, r.basis) : null;
-                  return <td key={c}>{x == null ? "—" : x.toFixed(1)}</td>;
+                  return <td key={c} className={c === "FPTS" ? "pd-wt-val" : undefined}>{x == null ? "—" : x.toFixed(1)}</td>;
                 })}
-                <td className="pd-wt-val">
+                {!points && <td className="pd-wt-val">
                   {v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}`}
-                </td>
+                </td>}
               </tr>
             );
           })}

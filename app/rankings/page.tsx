@@ -1,4 +1,6 @@
+import RotoRankings from "@/components/RotoRankings";
 import RankTrendChart from "@/components/RankTrendChart";
+import { startingLayout } from "@/lib/gaugeSides";
 import StarterRankingsPanel from "@/components/StarterRankingsPanel";
 import { allPlayStarted } from "@/lib/league";
 import { loadLeague, loadWeek0, myTeam } from "@/lib/loadLeague";
@@ -7,6 +9,7 @@ import { loadLeague, loadWeek0, myTeam } from "@/lib/loadLeague";
 export default async function Page() {
   const league = await loadLeague();
   const me = await myTeam(league);
+  if (league.format?.kind === "roto") return <RotoRankings league={league} meId={me.id} />;
   const pr = league.seasonData?.powerRankings;
   /*
    * Until week 1 is final the all-play sections drop out: before any games every field is
@@ -95,11 +98,12 @@ export default async function Page() {
         )}
         {pool.length > 0 && (
           <>
-            <h2>Value Power Rankings</h2>
+            <h2>{league.format?.kind === "points" ? "Lineup Strength" : "Value Power Rankings"}</h2>
             <StarterRankingsPanel
               pool={pool}
               teamNames={league.teams.map((t) => t.name)}
               defaultTeam={me.name}
+              layout={league.format ? startingLayout(league) : undefined}
             />
           </>
         )}
@@ -238,11 +242,12 @@ export default async function Page() {
           doesn't leave a title standing over nothing. */}
       {pool.length > 0 && (
         <>
-          <h2>Value Power Rankings</h2>
+          <h2>{league.format?.kind === "points" ? "Lineup Strength" : "Value Power Rankings"}</h2>
           <StarterRankingsPanel
             pool={pool}
             teamNames={league.teams.map((t) => t.name)}
             defaultTeam={me.name}
+            layout={league.format ? startingLayout(league) : undefined}
           />
         </>
       )}

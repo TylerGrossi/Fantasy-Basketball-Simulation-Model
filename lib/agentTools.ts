@@ -15,6 +15,8 @@
  *    prose beats JSON here: it costs fewer tokens and the model quotes it more faithfully.
  */
 
+import { poolPoints, shownPoolText } from "./playerPool";
+import { KIND_LABELS, STAT_LABELS, type LeagueFormat } from "./format";
 import { getDraftSeason, gradeFor, loadDraftData, neutralRows, type DraftedPick } from "./draftSeason";
 import type { LeagueData, PoolPlayer, StandingRow, ScoreboardRow } from "./league";
 // The same helpers /scoreboard and /matchup use, so the agent's numbers are the page's
@@ -24,6 +26,8 @@ import {
   categoryRecord,
   periodLabel,
   scoreboardRows,
+  scoreText,
+  expectedText,
   winProbability,
 } from "./league";
 // Live ESPN data — the Player Card's splits panels, reachable from the server.
@@ -104,8 +108,8 @@ function playerLine(p: PoolPlayer): string {
 
   // Value in all three windows, each with its trend — the card's three basis tiles.
   bits.push(
-    `value ${signed(p.value)} (season), ${signed(p.recent)} (30d, trend ${signed(p.trend)}), ` +
-      `${signed(p.recent15)} (15d, trend ${signed(p.trend15)})`
+    `${poolPoints([p]) ? "fantasy points a game" : "value"} ${shownPoolText(p)} (season), ${shownPoolText(p, "recent")} (30d, trend ${signed(p.trend)}), ` +
+      `${shownPoolText(p, "recent15")} (15d, trend ${signed(p.trend15)})`
   );
 
   bits.push(
@@ -156,7 +160,7 @@ function playerLine(p: PoolPlayer): string {
 function shortLine(p: PoolPlayer): string {
   return (
     `${p.name} (${p.position || "?"}, ${p.nbaTeam || "?"}) — ${ownerLabel(p.owner)}; ` +
-    `val ${signed(p.value)}, 15d ${signed(p.trend15)}; ` +
+    `${poolPoints([p]) ? "FP/G" : "val"} ${shownPoolText(p)}, 15d ${signed(p.trend15)}; ` +
     `${p.PTS.toFixed(1)}p ${p.REB.toFixed(1)}r ${p.AST.toFixed(1)}a ` +
     `${p.STL.toFixed(1)}s ${p.BLK.toFixed(1)}b ${p["3PM"].toFixed(1)}3 ${p.TO.toFixed(1)}to ` +
     `${p.DD.toFixed(1)}dd; FG ${pct(p.fgPct)} FT ${pct(p.ftPct)} 3P ${pct(p.tpPct)}; ` +
@@ -711,7 +715,7 @@ export function createToolRunner(
               roster
                 .map(
                   (p) =>
-                    `${p.name} (${p.position || "?"} ${signed(p.value)}` +
+                    `${p.name} (${p.position || "?"} ${shownPoolText(p)}` +
                     `${playerStatus(p.status)[1] === "out" ? " OUT" : ""})`
                 )
                 .join(", ")
@@ -737,6 +741,21 @@ export function createToolRunner(
         );
         const row = standings.find((s) => s.teamName === matched);
         if (!row) return `No season totals found for team "${wanted}".`;
+        if (league.format?.kind === "points") {
+          // No categories to rank: the weekly score is the whole game.
+          const f = league.stats.indexOf("FPTS");
+          const weeks = (id: number) =>
+            (league.periodResults ?? [])
+              .filter((x) => league.seasonOver || x.period < league.leaguePeriod)
+              .flatMap((x) => x.games.flatMap((g) => (g.homeId === id ? [g.home[f]] : g.awayId === id ? [g.away[f]] : [])));
+          const avg = (id: number) => { const w = weeks(id); return w.length ? w.reduce((a, b) => a + b, 0) / w.length : 0; };
+          const mine = weeks(row.teamId);
+          const place = 1 + standings.filter((s) => avg(s.teamId) > avg(row.teamId)).length;
+          return (
+            `This is a points league, so there are no category ranks. ${row.teamName} averages ${avg(row.teamId).toFixed(1)} fantasy points a week, ` +
+            `${ordinal(place)} of ${standings.length}. Weekly scores: ${mine.map((x) => x.toFixed(1)).join(", ")}.`
+          );
+        }
         const cats = ["PTS", "REB", "AST", "STL", "BLK", "3PM", "TO", "FG%", "FT%", "3P%", "DD"];
         const parts = cats
           .map((c) => {
@@ -791,7 +810,7 @@ export function createToolRunner(
          * Both fetches degrade to a plain sentence rather than an error: the agent saying
          * "I could not reach ESPN" is a fine answer, an exception is not.
          */
-        const games = await fetchPlayerGames(p.playerId, pool);
+        const games = await fetchPlayerGames(p.playerId, pool, league.format);
         if (!games?.length) {
           return `No regular-season game log available for ${p.name} right now (ESPN did not return one).`;
         }
@@ -932,11 +951,13 @@ export function createToolRunner(
         const odds = winProbability(league, you, opp, you.current, opp.current);
         return [
           `${team.name} vs ${oppTeam?.name ?? "opponent"} — ${periodLabel(league)}`,
-          `Category score ${rec.win}-${rec.loss}${rec.tie ? `-${rec.tie}` : ""} (${team.name} first).`,
+          league.format?.kind === "points"
+            ? `Fantasy points ${scoreText(league, you.current, opp.current)} (${team.name} first); projected final ${expectedText(odds)}.`
+            : `Category score ${rec.win}-${rec.loss}${rec.tie ? `-${rec.tie}` : ""} (${team.name} first).`,
           live
             ? `Win probability ${(odds.win * 100).toFixed(1)}%, with games still to play.`
             : "Every game is played, so this is the FINAL result, not a projection.",
-          "By category: " +
+          league.format?.kind === "points" ? "" : "By category: " +
             rows
               .map(
                 (r: ScoreboardRow) =>
@@ -1205,7 +1226,7 @@ export function createToolRunner(
             `- ${p.name} (${p.nbaTeam}, ${p.position || "?"})${label ? ` [${label}]` : ""}: ` +
               `${games.length} game${games.length === 1 ? "" : "s"} - ` +
               games.map((d) => `${dayLabel(d)} ${sched.teams[p.nbaTeam][d]}`).join(", ") +
-              ` | value ${signed(p.value)}, 15d ${signed(p.recent15)} | ` +
+              ` | ${poolPoints([p]) ? "FP/G" : "value"} ${shownPoolText(p)}, 15d ${shownPoolText(p, "recent15")} | ` +
               `${p.PTS.toFixed(1)}p ${p.REB.toFixed(1)}r ${p.AST.toFixed(1)}a ` +
               `${p.STL.toFixed(1)}s ${p.BLK.toFixed(1)}b ${p["3PM"].toFixed(1)} 3PM`
           );
@@ -1286,11 +1307,37 @@ export function createToolRunner(
  * ever accept, which is the fastest way to make the whole assistant feel naive.
  */
 
+/** The scoring paragraph for a picked format (lib/format.ts), in place of the site's own league's. */
+function formatNote(f: LeagueFormat): string {
+  if (f.kind !== "points") {
+    return (
+      `The league scores ${f.categories?.length} categories: ${f.categories?.join(", ")}. ` +
+      (f.kind === "most"
+        ? "Each week is ONE win, for whoever takes more categories. "
+        : f.kind === "roto"
+          ? "It is ROTISSERIE: no weekly matchups, teams rank in each category on season totals. "
+          : "Each is a separate win or loss every week. ") +
+      '"Value" is a z-score across exactly these categories: '
+    );
+  }
+  const w = Object.entries(f.weights ?? {}).map(([k, v]) => `${STAT_LABELS[k] ?? k} ${v}`).join(", ");
+  return (
+    `It is a POINTS league, the higher weekly total wins. Points: ${w}. FPTS is fantasy points. ` +
+    (f.dynasty ? "It is a DYNASTY league: rosters carry over every season and draft picks can be traded, so weigh age and long-term worth in trades. " : "") +
+    (f.oneGame
+      ? "Only ONE game per starter counts each week: a manager locks in a score or waits for the next game, so ceiling matters more than games played. "
+      : "") +
+    "Think in fantasy points, never in categories or punts. " +
+    'Players are rated by fantasy points a game (FP/G): '
+  );
+}
+
 export function systemInstruction(
   teamName: string,
   seasonOver: boolean,
   season: number,
-  categories: string[] = []
+  categories: string[] = [],
+  format?: LeagueFormat
 ) {
   const cats = categories.length
     ? categories
@@ -1309,15 +1356,16 @@ export function systemInstruction(
     "current...') is something you must VERIFY with web_search rather than answer from " +
     "memory. If you catch yourself about to say an event 'hasn't happened yet', stop and " +
     "web_search it first - it very likely already has.\n\n" +
-    "You are a concise, knowledgeable fantasy basketball assistant for an ESPN " +
-    `head-to-head each-category league (2026-27 season). The user's team is "${teamName}".\n\n` +
+    "You are a concise, knowledgeable fantasy basketball assistant for " +
+    `${format ? `a ${KIND_LABELS[format.kind]}` : "an ESPN head-to-head each-category"} league (2026-27 season). The user's team is "${teamName}".\n\n` +
+    (format ? formatNote(format) :
     `The league scores ${cats.length} categories, each a separate win or loss every week: ` +
     `${cats.join(", ")}. TO (turnovers) is LOWER-is-better; DD is double-doubles; TW is team ` +
     "wins (games the player's NBA team wins while he plays). Volume counts here (FGM, FGA, " +
     "3PA are categories), so high-usage scorers are worth more than in standard 9-cat, and " +
     "non-shooting bigs lose ground in the three three-point categories. " +
     'In the in-season tools, "Value" is a z-score rating across ALL of these categories ' +
-    "(the league's own, not the standard nine): " +
+    "(the league's own, not the standard nine): ") +
     "higher is better, ~0 is replacement level, and positive means a useful fantasy " +
     'player. A player\'s "15-day" / "30-day" trend is how their recent value compares ' +
     "to their season value (positive = heating up, negative = cooling off).\n\n" +
@@ -1395,7 +1443,13 @@ export function systemInstruction(
     "rookies. Only call a player a rookie when a tool marks him '(rookie)' or shows 0 " +
     "years of experience; otherwise use the experience the tool reports, never memory.\n\n" +
     APP_TOUR +
-    "TRADE REALISM - this matters. Fantasy value is a z-score, but real trades are NOT " +
+    (format ? "There is no History section in this league. " : "") +
+    (format?.kind === "points"
+      ? "Every page above runs on fantasy points here: the player card shows fantasy points a game and which stats they come from, and nothing is shown by category.\n\n"
+      : format?.kind === "roto"
+        ? "There are no weekly matchup, schedule or playoff pages here: Power Rankings has the points race and each team's chance to finish first.\n\n"
+        : "") +
+    `TRADE REALISM - this matters. Fantasy value is ${format?.kind === "points" ? "points a game" : "a z-score"}, but real trades are NOT ` +
     "just about matching total value. Elite, top-tier players (roughly the top ~15-20 in " +
     "the league, and especially the top 5) carry a large scarcity PREMIUM: their owner " +
     "will almost never trade them for a package of two or more clearly lesser players, " +

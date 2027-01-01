@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import type { LeagueData, Team } from "./league";
 import { TEAM_COOKIE } from "./teamCookie";
-import { DEFAULT_TEAM_NAME } from "./defaultTeam";
+import { defaultTeam } from "./defaultTeam";
 
 /**
  * Which team the app analyses.
@@ -16,10 +16,13 @@ import { DEFAULT_TEAM_NAME } from "./defaultTeam";
  */
 export { TEAM_COOKIE } from "./teamCookie";
 
-/** Falls back to the export's default when unset or when the name no longer exists. */
+/** Falls back to the default manager's team when unset or when the name no longer exists. */
 export async function resolveTeam(league: LeagueData): Promise<Team> {
-  const fallback =
-    league.teams.find((t) => t.name.trim() === DEFAULT_TEAM_NAME) ?? league.teams[0];
+  // A Sleeper league carries its own pick (lib/format.ts); the cookie below names ESPN teams.
+  if (league.format?.platform === "sleeper") {
+    return league.teams.find((t) => t.id === league.format!.teamId) ?? league.teams[0];
+  }
+  const fallback = defaultTeam(league);
   try {
     const store = await cookies();
     const wanted = store.get(TEAM_COOKIE)?.value;
@@ -31,7 +34,3 @@ export async function resolveTeam(league: LeagueData): Promise<Team> {
     return fallback;
   }
 }
-
-// Defined in lib/defaultTeam.ts so client components can read it too — this module
-// imports next/headers and cannot be pulled into the client.
-export { DEFAULT_TEAM_NAME } from "./defaultTeam";

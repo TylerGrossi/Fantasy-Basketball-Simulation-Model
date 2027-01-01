@@ -21,7 +21,7 @@ import type { RecentMoveRow } from "./league";
  * seven picks.
  */
 
-export type MoveRow = RecentMoveRow & { value?: number | null };
+export type MoveRow = RecentMoveRow & { value?: number | null; points?: boolean };
 
 export interface MoveGroup {
   /** Stable react key. */

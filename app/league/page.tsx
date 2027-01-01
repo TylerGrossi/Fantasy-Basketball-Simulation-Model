@@ -1,3 +1,6 @@
+import { rotoTable } from "@/lib/roto";
+import { poolPoints, shownPoolText } from "@/lib/playerPool";
+import { KIND_LABELS } from "@/lib/format";
 import Link from "next/link";
 import {
   LiveCategoryEdge,
@@ -9,7 +12,7 @@ import PlayerLink from "@/components/PlayerLink";
 import { periodLabel, type LeagueData, type PoolPlayer } from "@/lib/league";
 import { loadLeague, loadWeek0, myTeam, type Week0Rank } from "@/lib/loadLeague";
 import LiveSeed from "@/components/LiveSeed";
-import { liveSeed } from "@/lib/liveMatchup";
+import { seedFor } from "@/lib/liveFormat";
 import { allPlayStarted } from "@/lib/league";
 import { timeLabel } from "@/lib/moves";
 import { playerStatus } from "@/lib/playerPool";
@@ -41,6 +44,8 @@ export default async function Page() {
   const league = await loadLeague();
   const me = await myTeam(league);
   const pool = league.seasonData.playerPool ?? [];
+  // Roto has standings and no weekly matchup, so no score, odds or bracket.
+  const weekly = league.format?.kind !== "roto";
   // Week 0 of the power rankings: the opening-day value snapshot (see loadWeek0).
   const draft = await loadWeek0();
 
@@ -54,7 +59,7 @@ export default async function Page() {
   };
   const teamNames = Object.fromEntries(league.teams.map((t) => [t.id, t.name]));
   // First paint already live (LiveSeed) — see app/scoreboard/page.tsx.
-  const seed = league.seasonOver ? null : await liveSeed(league.period, me.id);
+  const seed = league.seasonOver ? null : await seedFor(league, league.period, me.id);
 
   /*
    * A DASHBOARD: all three columns end on the same line. The columns stretch to the
@@ -68,27 +73,27 @@ export default async function Page() {
     <div className="lh">
       <div className="lh-col lh-left">
         <MyTeamCard league={league} meId={me.id}>
-          <LiveMyWeek league={liveLeague} meId={me.id} teamNames={teamNames} />
+          {weekly && <LiveMyWeek league={liveLeague} meId={me.id} teamNames={teamNames} />}
         </MyTeamCard>
-        <LiveScoresCard
+        {weekly && <LiveScoresCard
           league={liveLeague}
           meId={me.id}
           teamNames={teamNames}
           label={periodLabel(league)}
-        />
-        <FreeAgentsCard pool={pool} />
+        />}
+        <FreeAgentsCard pool={pool} weekly={weekly} />
       </div>
 
       <div className="lh-col lh-main">
         <HeaderCard league={league} />
-        <LiveCategoryEdge league={liveLeague} meId={me.id} teamNames={teamNames} />
+        {weekly && <LiveCategoryEdge league={liveLeague} meId={me.id} teamNames={teamNames} />}
         <MovesCard league={league} pool={pool} />
         <TrendsCard pool={pool} />
       </div>
 
       <div className="lh-col lh-right">
         <StandingsCard league={league} meId={me.id} />
-        <PowerCard league={league} meId={me.id} draft={draft} />
+        {weekly && <PowerCard league={league} meId={me.id} draft={draft} />}
         <TitleOddsCard league={league} meId={me.id} />
       </div>
     </div>
@@ -111,6 +116,8 @@ function MyTeamCard({
 }) {
   const team = league.teams.find((t) => t.id === meId);
   if (!team) return null;
+  const roto = league.format?.kind === "roto";
+  const rotoPts = league.seasonData.standings?.find((s) => s.teamId === meId)?.rotoPoints;
 
   // Your roster's injury report: anyone ESPN lists as other than active.
   const m = league.matchups.find((x) => x.homeId === meId || x.awayId === meId);
@@ -125,7 +132,8 @@ function MyTeamCard({
       <div className="lh-me">
         <div className="lh-me-name">{team.name}</div>
         <div className="lh-me-sub mono">
-          {team.wins}-{team.losses}-{team.ties} · {ordinal(team.standing)} place
+          {roto ? `${(rotoPts ?? 0).toFixed(1)} points` : `${team.wins}-${team.losses}-${team.ties}`} ·{" "}
+          {ordinal(team.standing)} place
         </div>
       </div>
 
@@ -144,9 +152,9 @@ function MyTeamCard({
       )}
 
       <div className="lh-links">
-        <Link href="/scoreboard#roster">Roster</Link>
+        {!roto && <Link href="/scoreboard#roster">Roster</Link>}
         <Link href="/lineup">Lineup</Link>
-        <Link href="/scoreboard">Matchup</Link>
+        {!roto && <Link href="/scoreboard">Matchup</Link>}
       </div>
     </section>
   );
@@ -155,6 +163,7 @@ function MyTeamCard({
 /* ------------------------------------------------------------------ header */
 
 function HeaderCard({ league }: { league: LeagueData }) {
+  const f = league.format;
   const weeks = league.regularSeasonWeeks ?? 19;
   const asOf = new Date(league.generatedAt).toLocaleString("en-US", {
     timeZone: ET,
@@ -183,11 +192,11 @@ function HeaderCard({ league }: { league: LeagueData }) {
         </div>
         <div>
           <dt>Scoring</dt>
-          <dd>H2H each category</dd>
+          <dd>{f ? KIND_LABELS[f.kind] : "H2H each category"}</dd>
         </div>
         <div>
-          <dt>Categories</dt>
-          <dd>{league.categories.length}</dd>
+          <dt>{f?.kind === "points" ? "Format" : "Categories"}</dt>
+          <dd>{f?.kind === "points" ? (f.oneGame ? "One game a week" : f.name) : league.categories.length}</dd>
         </div>
         <div>
           <dt>Teams</dt>
@@ -206,7 +215,7 @@ function MovesCard({ league, pool }: { league: LeagueData; pool: PoolPlayer[] })
   const moves = (league.seasonData.recentMoves ?? [])
     .filter((m) => m.action !== "Draft")
     .slice(0, RECENT_MOVES);
-  const valueOf = new Map(pool.map((p) => [p.name, p.value]));
+  const valueOf = new Map(pool.map((p) => [p.name, shownPoolText(p)]));
 
   return (
     <section className="lh-card">
@@ -222,7 +231,7 @@ function MovesCard({ league, pool }: { league: LeagueData; pool: PoolPlayer[] })
                 <th>Team</th>
                 <th>Move</th>
                 <th>Player</th>
-                <th className="num">Value</th>
+                <th className="num">{poolPoints(pool) ? "FP/G" : "Value"}</th>
               </tr>
             </thead>
             <tbody>
@@ -240,7 +249,7 @@ function MovesCard({ league, pool }: { league: LeagueData; pool: PoolPlayer[] })
                     <td>
                       <PlayerLink name={m.player} />
                     </td>
-                    <td className="num">{v == null ? "—" : signed(v)}</td>
+                    <td className="num">{v ?? "—"}</td>
                   </tr>
                 );
               })}
@@ -367,6 +376,9 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
     (league.seasonData.playoffOdds ?? []).map((o) => [o.teamId, o.playoffProb])
   );
   const lead = rows[0];
+  const points = league.format?.kind === "points";
+  const showTies = !points || rows.some((r) => r.ties > 0);
+  const roto = league.format?.kind === "roto";
   // Games back in a category league: half the gap in (wins - losses), the usual formula.
   const gb = (w: number, l: number) =>
     lead ? (lead.wins - w + (l - lead.losses)) / 2 : 0;
@@ -378,13 +390,20 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
         <thead>
           <tr>
             <th>Team</th>
+            {roto ? (
+              <th className="num">Points</th>
+            ) : (
+              <>
             <th className="num">W</th>
             <th className="num">L</th>
-            <th className="num">T</th>
-            <th className="num">GB</th>
+            {showTies && <th className="num">T</th>}
+            {points && <th className="num" title="Points for">PF</th>}
+            {!(points && showTies) && <th className="num">GB</th>}
             <th className="num" title="Chance to make the playoffs, from the season simulation">
               Playoff
             </th>
+              </>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -397,18 +416,27 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
                   <span className="lh-seed mono">{r.standing}</span>
                   {r.teamName}
                 </td>
+                {roto ? (
+                  <td className="num">{(r.rotoPoints ?? 0).toFixed(1)}</td>
+                ) : (
+                  <>
                 <td className="num">{r.wins}</td>
                 <td className="num">{r.losses}</td>
-                <td className="num">{r.ties}</td>
-                <td className="num">{back <= 0 ? "—" : back.toFixed(1).replace(/\.0$/, "")}</td>
+                {showTies && <td className="num">{r.ties}</td>}
+                {points && <td className="num">{Math.round(r.pointsFor ?? 0).toLocaleString("en-US")}</td>}
+                {!(points && showTies) && (
+                  <td className="num">{back <= 0 ? "—" : back.toFixed(1).replace(/\.0$/, "")}</td>
+                )}
                 <td className="num">{p == null ? "—" : `${Math.round(p)}%`}</td>
+                  </>
+                )}
               </tr>
             );
           })}
         </tbody>
       </table>
-      <Link href="/season" className="lh-more">
-        Season Summary
+      <Link href={roto ? "/league-stats" : "/season"} className="lh-more">
+        {roto ? "League Stats" : "Season Summary"}
       </Link>
     </section>
   );
@@ -423,7 +451,7 @@ function StandingsCard({ league, meId }: { league: LeagueData; meId: number }) {
  * the best of the rest. Before a player has games this season that value is his 2025-26
  * line (statSource "last"), still the honest pre-season ranking.
  */
-function FreeAgentsCard({ pool }: { pool: PoolPlayer[] }) {
+function FreeAgentsCard({ pool, weekly }: { pool: PoolPlayer[]; weekly: boolean }) {
   const free = pool
     // Injured (OUT / IR / suspended) players are left out: not available in any useful
     // sense this week (owner, 2026-10-20).
@@ -471,14 +499,14 @@ function FreeAgentsCard({ pool }: { pool: PoolPlayer[] }) {
                     {code && <span className={`lh-inj-s ${sev}`}> {code}</span>}
                   </span>
                 </span>
-                <span className="lh-fa-v mono">{signed(p.value)}</span>
+                <span className="lh-fa-v mono">{shownPoolText(p)}</span>
               </div>
             );
           })}
         </div>
       )}
-      <Link href="/scoreboard#streamers" className="lh-more">
-        Streamers
+      <Link href={weekly ? "/scoreboard#streamers" : "/player-value"} className="lh-more">
+        {weekly ? "Streamers" : "Player Value"}
       </Link>
     </section>
   );
@@ -566,7 +594,15 @@ function PowerCard({
 
 /** Each team's chance to win the title, from the season simulation. */
 function TitleOddsCard({ league, meId }: { league: LeagueData; meId: number }) {
-  const odds = [...(league.seasonData.playoffOdds ?? [])].sort(
+  const roto = league.format?.kind === "roto" ? rotoTable(league).teams : null;
+  const rows = roto
+    ? roto.map((t) => ({
+        teamId: t.id,
+        teamName: league.teams.find((x) => x.id === t.id)?.name ?? "",
+        championshipProb: (t.first ?? 0) * 100,
+      }))
+    : (league.seasonData.playoffOdds ?? []);
+  const odds = [...rows].sort(
     (a, b) => b.championshipProb - a.championshipProb
   );
   const top = Math.max(1, ...odds.map((o) => o.championshipProb));
@@ -591,8 +627,8 @@ function TitleOddsCard({ league, meId }: { league: LeagueData; meId: number }) {
           ))}
         </div>
       )}
-      <Link href="/playoffs" className="lh-more">
-        Playoff Odds
+      <Link href={roto ? "/rankings" : "/playoffs"} className="lh-more">
+        {roto ? "Power Rankings" : "Playoff Odds"}
       </Link>
     </section>
   );

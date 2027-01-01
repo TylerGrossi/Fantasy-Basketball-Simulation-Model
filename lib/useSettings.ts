@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { sleeperLeagueId } from "./formatClient";
 import { remotePut, useRemotePull } from "./remoteSync";
 
 /**
@@ -17,6 +18,9 @@ import { remotePut, useRemotePull } from "./remoteSync";
  * `settings`), so the keeper list set on a phone is the one the laptop sees. localStorage
  * is still the first paint; the server copy replaces it once fetched, and again whenever
  * the page comes back into view.
+ *
+ * A Sleeper league has a different roster, so its keepers and open spot are saved apart
+ * (`settings:<league id>`); every other format shares this league's.
  */
 
 export interface Settings {
@@ -35,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 const KEY = "fbb.settings.v1";
+const suffix = () => (sleeperLeagueId() ? `:${sleeperLeagueId()}` : "");
 /**
  * Fired on every change so EVERY mounted useSettings sees it at once. Each call of the hook
  * holds its own copy, so without this a toggle in one section (the Week Planner's Can drop
@@ -43,27 +48,29 @@ const KEY = "fbb.settings.v1";
 const EVENT = "fbb:settings";
 /** The latest value, for when storage is blocked and cannot be re-read. */
 let current: Settings | null = null;
+let currentOf = "";
 
 function readStored(): Settings {
   try {
-    const raw = window.localStorage.getItem(KEY);
+    const raw = window.localStorage.getItem(KEY + suffix());
     if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
   } catch {
     // Corrupt or unavailable storage (private mode).
   }
-  return current ?? DEFAULT_SETTINGS;
+  return (currentOf === suffix() ? current : null) ?? DEFAULT_SETTINGS;
 }
 
 /** Save locally, tell every mounted hook, and (unless it came FROM the server) upload. */
 function apply(next: Settings, upload: boolean) {
   current = next;
+  currentOf = suffix();
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(next));
+    window.localStorage.setItem(KEY + suffix(), JSON.stringify(next));
   } catch {
     // Storage full or blocked — keep the in-memory value rather than throwing.
   }
   window.dispatchEvent(new CustomEvent<Settings>(EVENT, { detail: next }));
-  if (upload) remotePut("settings", next);
+  if (upload) remotePut(`settings${suffix()}`, next);
 }
 
 export function useSettings(): [Settings, (patch: Partial<Settings>) => void, boolean] {
@@ -71,6 +78,7 @@ export function useSettings(): [Settings, (patch: Partial<Settings>) => void, bo
   // Server and first client render must match, so start from defaults and only apply
   // stored values after mount — otherwise React logs a hydration mismatch.
   const [loaded, setLoaded] = useState(false);
+  const saved = `settings${suffix()}`;
 
   useEffect(() => {
     setSettings(readStored());
@@ -78,18 +86,18 @@ export function useSettings(): [Settings, (patch: Partial<Settings>) => void, bo
     const sync = (e: Event) => setSettings((e as CustomEvent<Settings>).detail);
     window.addEventListener(EVENT, sync);
     return () => window.removeEventListener(EVENT, sync);
-  }, []);
+  }, [saved]);
 
   // The server copy, when there is one, is the truth. First visit with sync switched on:
   // nothing stored yet, so this device's settings seed it.
-  useRemotePull("settings", (got) => {
+  useRemotePull(saved, (got) => {
     if (!got?.configured) return;
     const local = readStored();
     if (got.value && typeof got.value === "object") {
       const remote = { ...DEFAULT_SETTINGS, ...(got.value as Partial<Settings>) };
       if (JSON.stringify(remote) !== JSON.stringify(local)) apply(remote, false);
     } else if (JSON.stringify(local) !== JSON.stringify(DEFAULT_SETTINGS)) {
-      remotePut("settings", local);
+      remotePut(saved, local);
     }
   });
 

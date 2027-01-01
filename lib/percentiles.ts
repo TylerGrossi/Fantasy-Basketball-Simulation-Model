@@ -13,12 +13,14 @@
 
 import type { PoolPlayer } from "./league";
 import type { ValueBasis } from "./playerPool";
+import { pointsSplit, statPoints, type LeagueFormat } from "./format";
 
 export type StatKey =
   | "VALUE"
   | "OFF"
   | "DEF"
   | "OTHER"
+  | "FPTS"
   | "PTS"
   | "3PM"
   | "FG%"
@@ -30,7 +32,9 @@ export type StatKey =
   | "STL"
   | "BLK"
   | "TO"
-  | "TW";
+  | "TW"
+  /** Points leagues: the fantasy points one kind of stat brings (POINT_PARTS). */
+  | `pts:${string}`;
 
 export interface StatSpec {
   key: StatKey;
@@ -103,6 +107,55 @@ export const STAT_GROUPS: Array<{ title: string; stats: StatSpec[] }> = [
     stats: [{ key: "TW", label: "Team Wins" }],
   },
 ];
+
+/** Whether a category format scores a bar; the "other" value is double-doubles and team wins. */
+const scoresIn = (format: LeagueFormat, key: string): boolean => {
+  const cats = format.categories ?? [];
+  if (key === "OTHER") return cats.some((c) => c === "DD" || c === "TD" || c === "TW");
+  return ["VALUE", "OFF", "DEF"].includes(key) || cats.includes(key);
+};
+
+/** The bars for a format: only what it scores. */
+export const statGroups = (format?: LeagueFormat): typeof STAT_GROUPS =>
+  !format
+    ? STAT_GROUPS
+    : format.kind !== "points"
+    ? STAT_GROUPS.map((g) => ({ ...g, stats: g.stats.filter((s) => scoresIn(format, s.key)) })).filter((g) => g.stats.length)
+    : [
+        { title: "Fantasy points", stats: [{ key: "FPTS", label: "Per Game" }] },
+        {
+          title: "Where they come from",
+          stats: POINT_PARTS.filter((x) => x.of.some((k) => format.weights?.[k])).map((x) => ({
+            key: `pts:${x.of[0]}` as StatKey,
+            label: x.label,
+          })),
+        },
+      ];
+
+/** What a points league's scoring adds up from, makes and misses of one shot together. */
+const POINT_PARTS: Array<{ label: string; of: string[] }> = [
+  { label: "Points", of: ["PTS"] },
+  { label: "Rebounds", of: ["REB"] },
+  { label: "Assists", of: ["AST"] },
+  { label: "Steals", of: ["STL"] },
+  { label: "Blocks", of: ["BLK"] },
+  { label: "Field Goals", of: ["FGM", "FGA"] },
+  { label: "Free Throws", of: ["FTM", "FTA"] },
+  { label: "Threes", of: ["3PM", "3PA"] },
+  { label: "Double-Doubles", of: ["DD"] },
+  { label: "Triple-Doubles", of: ["TD"] },
+  { label: "40+ Point Games", of: ["PT40", "PT50"] },
+  { label: "Turnovers", of: ["TO"] },
+];
+/** The fantasy points a game each part brings, for a line in this format. */
+export function pointParts(format: LeagueFormat, line: Record<string, number>): Array<{ label: string; key: StatKey; pts: number }> {
+  const w = format.weights ?? {};
+  return POINT_PARTS.filter((x) => x.of.some((k) => w[k])).map((x) => ({
+    label: x.label,
+    key: `pts:${x.of[0]}` as StatKey,
+    pts: x.of.reduce((a, k) => a + statPoints(w, line, k), 0),
+  }));
+}
 
 /**
  * Games a player needs in the window before they join the REFERENCE population.
@@ -275,7 +328,8 @@ export function percentileRows(
   pool: PoolPlayer[],
   player: PoolPlayer,
   basis: ValueBasis,
-  inBlend = false
+  inBlend = false,
+  format?: LeagueFormat
 ): PercentileRow[] {
   const min = minGamesFor(pool, basis);
   const qualified = pool.filter((x) => gamesFor(x, basis) >= min);
@@ -293,7 +347,7 @@ export function percentileRows(
    * export scored against every player in the pool. Passing the filtered set here made
    * Offensive + Defensive miss Total by a couple of points.
    */
-  const split = valueSplitter(pool, basis);
+  const split = valueSplitter(pool, basis, format);
 
   /*
    * Total is the export's own `value`, and DEFENCE IS THE REMAINDER — deliberately not the
@@ -311,6 +365,11 @@ export function percentileRows(
    * it. The independently computed `def` is what confirms the drift is that small.
    */
   const valueOf = (x: PoolPlayer, key: StatKey): number | null => {
+    if (key.startsWith("pts:") && format) {
+      const win = basis === "30D" ? x.last30 : basis === "15D" ? x.last15 : undefined;
+      const line = (basis === "Regular" ? x : win) as unknown as Record<string, number> | undefined;
+      return line ? (pointParts(format, line).find((q) => q.key === key)?.pts ?? null) : null;
+    }
     if (key !== "OFF" && key !== "DEF" && key !== "OTHER") return statValue(x, key, basis);
     const parts = split(x);
     if (!parts) return null;
@@ -337,7 +396,7 @@ export function percentileRows(
   const unqualified = !(inBlend && basis === "Regular") && gamesFor(player, basis) < min;
 
   const rows: PercentileRow[] = [];
-  for (const group of STAT_GROUPS) {
+  for (const group of statGroups(format)) {
     for (const spec of group.stats) {
       const value = valueOf(player, spec.key);
       const others = population
@@ -486,11 +545,15 @@ const sd = (xs: number[], m: number) => {
  *
  * `spreads` replaces each category's spread and nothing else (see makeGameValuer).
  */
-function refMoments(ref: PoolPlayer[], spreads?: Record<string, number>) {
+function refMoments(
+  ref: PoolPlayer[],
+  spreads?: Record<string, number>,
+  cats: readonly ValueCat[] = VALUE_CATS
+) {
   const spreadOf = (c: string, s: number) => (spreads?.[c] && spreads[c] > 0 ? spreads[c] : s);
   const moments: Record<string, { m: number; s: number; lg: number }> = {};
 
-  for (const { cat, rate } of VALUE_CATS) {
+  for (const { cat, rate } of cats) {
     if (rate) {
       const [made, att] = rate;
       const rows = ref
@@ -560,13 +623,30 @@ export function makeZVector(ref: PoolPlayer[]): (line: StatLine) => Record<CatAx
  * line could disagree with the number printed directly above it, which is the kind of
  * inconsistency nobody would ever chase down.
  */
-export function makeValuer(ref: PoolPlayer[]): (line: StatLine) => ValueSplit {
-  const { zOf } = refMoments(ref);
+export function makeValuer(ref: PoolPlayer[], format?: LeagueFormat): (line: StatLine) => ValueSplit {
+  // A points league (lib/format.ts): fantasy points a game above a replacement player.
+  if (format?.kind === "points") {
+    const r = format.replacement ?? { off: 0, def: 0, other: 0 };
+    return (line) => {
+      const p = pointsSplit(format.weights ?? {}, line);
+      return { off: p.off - r.off, def: p.def - r.def, other: p.other - r.other };
+    };
+  }
+  const cats = valueCats(format);
+  const { zOf } = refMoments(ref, undefined, cats);
   return (line) => {
     const v: ValueSplit = { off: 0, def: 0, other: 0 };
-    for (const c of VALUE_CATS) v[c.side] += zOf(line, c);
+    for (const c of cats) v[c.side] += zOf(line, c);
     return v;
   };
+}
+
+/** The categories the value counts: the picked format's, or this league's fifteen. */
+function valueCats(format?: LeagueFormat): readonly ValueCat[] {
+  if (!format?.categories) return VALUE_CATS;
+  return format.categories.map(
+    (cat) => VALUE_CATS.find((c) => c.cat === cat) ?? { cat, side: "off" } // FTM, FTA
+  );
 }
 
 /**
@@ -581,10 +661,17 @@ export function makeValuer(ref: PoolPlayer[]): (line: StatLine) => ValueSplit {
  */
 export function makeGameValuer(
   ref: PoolPlayer[],
-  spreads: Record<string, number>
+  spreads: Record<string, number>,
+  format?: LeagueFormat
 ): (line: StatLine) => Record<string, number> {
-  const { zOf } = refMoments(ref, spreads);
-  return (line) => Object.fromEntries(VALUE_CATS.map((c) => [c.cat, zOf(line, c)]));
+  // Points: one game's score is simply its fantasy points, stat by stat.
+  if (format?.kind === "points") {
+    const w = format.weights ?? {};
+    return (line) => Object.fromEntries(Object.keys(w).map((k) => [k, statPoints(w, line, k, true)]));
+  }
+  const cats = valueCats(format);
+  const { zOf } = refMoments(ref, spreads, cats);
+  return (line) => Object.fromEntries(cats.map((c) => [c.cat, zOf(line, c)]));
 }
 
 /**
@@ -600,9 +687,10 @@ export function makeGameValuer(
  */
 function valueSplitter(
   ref: PoolPlayer[],
-  basis: ValueBasis
+  basis: ValueBasis,
+  format?: LeagueFormat
 ): (p: PoolPlayer) => ValueSplit | null {
-  const value = makeValuer(ref);
+  const value = makeValuer(ref, format);
 
   return (p) => {
     // No games in the window: the export falls back to the season value

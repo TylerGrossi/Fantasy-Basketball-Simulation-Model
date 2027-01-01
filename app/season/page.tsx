@@ -65,6 +65,7 @@ export default async function Page() {
           rows={rows}
           myTeamId={me.id}
           seasonOver={league.seasonOver}
+          recordLabel={league.format && league.format.kind !== "each" ? "Record" : undefined}
         />
       </div>
     </>

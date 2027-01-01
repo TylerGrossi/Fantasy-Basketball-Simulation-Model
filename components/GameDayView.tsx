@@ -18,6 +18,7 @@ import { liveRoster } from "@/lib/liveAdjust";
 import { playerStatus } from "@/lib/playerPool";
 import { useProjectedSides } from "@/lib/useLiveSides";
 import { etDate } from "@/lib/dates";
+import { formatQuery } from "@/lib/formatClient";
 import { useLiveTotals, type TodayLine } from "@/lib/useLiveTotals";
 import PlayerLink from "./PlayerLink";
 import StatusBadge from "./StatusBadge";
@@ -95,7 +96,7 @@ function useGameDay(ids: number[], games: string[], enabled: boolean) {
     if (!enabled) return;
     let alive = true;
     // `games`: every play of the picked games, not just the slate's newest.
-    const url = `/api/gameday?ids=${key}${picked ? `&games=${picked}` : ""}`;
+    const url = `/api/gameday?ids=${key}${picked ? `&games=${picked}` : ""}${formatQuery()}`;
     let t: ReturnType<typeof setTimeout> | undefined;
     let busy = false;
     // Rescheduled after each response rather than on a fixed interval, so the rate
@@ -553,7 +554,7 @@ export default function GameDayView(props: Props) {
           {/* Expected categories won (owner, 2026-10-30), with tonight's change beside it
               the same way as the win %. */}
           <span className="gd-top-xcats">
-            <b className="mono">{winNow.expectedCats.toFixed(1)}</b> xCats
+            <b className="mono">{winNow.expectedCats.toFixed(1)}</b> {league.format?.kind === "points" ? "projected" : "xCats"}
             {impact.start && (() => {
               const d = winNow.expectedCats - impact.start.expectedCats;
               return (
@@ -717,7 +718,7 @@ export default function GameDayView(props: Props) {
             <span className="gd-pane-title">Box Score</span>
           </div>
           <div className="gd-pane-body">
-            <BoxTable rows={rows} ready={!!gd} offTonight={offTonight} />
+            <BoxTable rows={rows} ready={!!gd} offTonight={offTonight} points={league.format?.kind === "points"} />
           </div>
         </section>
 
@@ -783,7 +784,21 @@ function MatchupSheet({
   oppLabel: string;
 }) {
   const rec = tally(league, you, opp);
+  // A points league has one number a side.
+  const points = league.format?.kind === "points";
   const lower = new Set(league.lowerIsBetter);
+  if (points) {
+    const n = (v: StatVector) => formatValue("FPTS", categoryValue(league.stats, v, "FPTS"));
+    return (
+      <div className="gd-sheet gd-sheet-pts">
+        <span className="gd-owner you">{youLabel}</span>
+        <b className="mono">{n(you)}</b>
+        <span className="gd-sheet-dash">–</span>
+        <b className="mono">{n(opp)}</b>
+        <span className="gd-owner opp">{oppLabel}</span>
+      </div>
+    );
+  }
   const rows = [
     { side: "you", label: youLabel, vec: you, other: opp, score: `${rec.win}-${rec.loss}-${rec.tie}` },
     { side: "opp", label: oppLabel, vec: opp, other: you, score: `${rec.loss}-${rec.win}-${rec.tie}` },
@@ -880,11 +895,14 @@ function BoxTable({
   rows: unsorted,
   ready,
   offTonight,
+  points = false,
 }: {
   rows: BoxRow[];
   ready: boolean;
   /** Your matchup's players with no game tonight: names, not a table of empty rows. */
   offTonight: PlayerNight[];
+  /** A points league: the night's score is fantasy points. */
+  points?: boolean;
 }) {
   // Null = the box's own order (best night first, then by tip-off).
   const [sort, setSort] = useState<{ key: BoxSort; desc: boolean } | null>(null);
@@ -915,7 +933,7 @@ function BoxTable({
         <div className="only-app">
           <ol className="gd-cards">
             {rows.map((r) => (
-              <PlayerCard key={r.key} r={r} />
+              <PlayerCard key={r.key} r={r} points={points} />
             ))}
           </ol>
         </div>
@@ -929,11 +947,11 @@ function BoxTable({
                     <th
                       key={c.key}
                       className={c.num ? "num" : undefined}
-                      title={c.title}
+                      title={points && c.key === "value" ? "Fantasy points tonight" : c.title}
                       aria-sort={on ? (active.desc ? "descending" : "ascending") : "none"}
                     >
                       <button type="button" className="th-sort" onClick={() => click(c)}>
-                        {c.label}
+                        {points && c.key === "value" ? "FPTS" : c.label}
                         <span className={`sort-caret ${on ? "on" : ""}`} aria-hidden="true">
                           {on ? (active.desc ? "▾" : "▴") : "▾"}
                         </span>
@@ -980,7 +998,7 @@ function BoxTable({
                     <td className="num">{l ? `${l.FGM ?? 0}-${l.FGA ?? 0}` : ""}</td>
                     <td className="num">{l ? `${l.FTM ?? 0}-${l.FTA ?? 0}` : ""}</td>
                     <td className="num">
-                      {r.value == null ? "" : `${r.value >= 0 ? "+" : ""}${r.value.toFixed(1)}`}
+                      {r.value == null ? "" : `${r.value >= 0 && !points ? "+" : ""}${r.value.toFixed(1)}`}
                     </td>
                   </tr>
                 );
@@ -1007,7 +1025,7 @@ function BoxTable({
 }
 
 /** One box row as a phone card: who and whose, the game and shooting, then the line. */
-function PlayerCard({ r }: { r: BoxRow }) {
+function PlayerCard({ r, points }: { r: BoxRow; points: boolean }) {
   const l = r.line;
   return (
     <li className={`gd-pc gd-own-${r.owner}${r.counted ? "" : " row-muted"}`}>
@@ -1021,8 +1039,8 @@ function PlayerCard({ r }: { r: BoxRow }) {
         <span className={`gd-owner ${r.owner}`}>{r.ownerTag}</span>
         {!r.counted && <span className="gd-tag">{r.ir ? "IR" : "Bench"}</span>}
         {r.value != null && (
-          <span className="gd-pc-gs mono" title="Game Score">
-            {`${r.value >= 0 ? "+" : ""}${r.value.toFixed(1)}`}
+          <span className="gd-pc-gs mono" title={points ? "Fantasy points" : "Game Score"}>
+            {`${r.value >= 0 && !points ? "+" : ""}${r.value.toFixed(1)}`}
           </span>
         )}
       </div>

@@ -1,3 +1,6 @@
+import { careerOrder } from "@/lib/catOrder";
+import { rotoTable } from "@/lib/roto";
+import PointsScoring from "@/components/PointsScoring";
 import SortableTable, { type SortCell, type SortCol, type SortRow } from "@/components/SortableTable";
 import TeamLink from "@/components/TeamLink";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
@@ -83,6 +86,16 @@ export default async function Page() {
     { key: "luck", label: "Luck", num: true },
   ];
 
+  // A points league adds its totals; roto ranks on category places, with no record.
+  const kind = league.format?.kind;
+  if (kind === "points") {
+    standingCols.splice(3, 0, { key: "pf", label: "PF", num: true, title: "Points for" }, { key: "pa", label: "PA", num: true, title: "Points against" });
+  }
+  if (kind === "roto") {
+    standingCols.splice(2, 4, { key: "roto", label: "Points", num: true }, ...league.categories.map((c) => ({ key: `r-${c}`, label: c, num: true })));
+  }
+  const roto = new Map(kind === "roto" ? rotoTable(league).teams.map((t) => [t.id, t.byCat]) : []);
+
   const standingRows: SortRow[] = standings.map((t) => ({
     id: t.teamId,
     highlight: t.teamId === me.id,
@@ -94,15 +107,33 @@ export default async function Page() {
       pct: { sort: t.winPct, text: pct(t.winPct) },
       appct: { sort: t.allPlayPct, text: pct(t.allPlayPct) },
       luck: { sort: t.luck, text: signed(t.luck), color: luckColor(t.luck) },
+      ...(kind === "points"
+        ? {
+            pf: { sort: t.pointsFor ?? 0, text: Math.round(t.pointsFor ?? 0).toLocaleString("en-US") },
+            pa: { sort: t.pointsAgainst ?? 0, text: Math.round(t.pointsAgainst ?? 0).toLocaleString("en-US") },
+          }
+        : {}),
+      ...(kind === "roto" ? {
+            roto: { sort: t.rotoPoints ?? 0, text: (t.rotoPoints ?? 0).toFixed(1) },
+            ...Object.fromEntries(league.categories.map((c) => {
+              const p = roto.get(t.teamId)?.[c] ?? 0;
+              return [`r-${c}`, { sort: p, text: Number.isInteger(p) ? String(p) : p.toFixed(1) }];
+            })),
+          }
+        : {}),
     },
   }));
 
+  // Off the site's own league: the categories it scores.
+  const cats = league.format
+    ? careerOrder(league.categories)
+    : CATS;
   const catCols: SortCol[] = [
     { key: "rank", label: "Rk", num: true },
     { key: "team", label: "Team" },
     // Ahead of the categories: it is the volume every one of them is drawn from.
     { key: "GP", label: "GP", num: true },
-    ...CATS.map((c) => ({ key: c, label: c, num: true })),
+    ...cats.map((c) => ({ key: c, label: c, num: true })),
   ];
 
   const catRows: SortRow[] = standings.map((t) => {
@@ -115,7 +146,7 @@ export default async function Page() {
         text: gp === undefined ? "—" : gp.toLocaleString("en-US"),
       },
     };
-    for (const c of CATS) {
+    for (const c of cats) {
       const v = t.catTotals[c] ?? 0;
       cells[c] = {
         sort: v,
@@ -146,6 +177,8 @@ export default async function Page() {
     // manager left on the table. Days with more players playing than slots don't count.
     { key: "bench", label: "Left on Bench", shortLabel: "Bench", num: true },
   ];
+
+  if (kind === "roto") txnCols.splice(1, 1); // no weekly losses to count
 
   const txnRows: SortRow[] = standings.map((t) => ({
     id: t.teamId,
@@ -184,6 +217,10 @@ export default async function Page() {
         className="sticky-2"
       />
 
+      {kind === "points" ? (
+        <PointsScoring league={league} meId={me.id} gp={gpByTeam} />
+      ) : (
+      <>
       <h2>Season Category Totals</h2>
       {/* Opens on the standings rank, not on points: the table is read as "where does
           each team sit", and sorting by PTS answered a question nobody had asked yet. */}
@@ -194,6 +231,8 @@ export default async function Page() {
         defaultDesc={false}
         className="sticky-2 ls-cats"
       />
+      </>
+      )}
 
       {hasTxnCounter && (
         <>

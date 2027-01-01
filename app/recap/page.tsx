@@ -1,7 +1,8 @@
+import { HighsAndLows, PointsMatchups } from "@/components/PointsRecap";
 import WeekSelect from "@/components/WeekSelect";
 import { headshotUrl } from "@/lib/playerPool";
 import PlayerLink from "@/components/PlayerLink";
-import { categoryValue, formatValue, winPctText, type LeagueData } from "@/lib/league";
+import { categoryValue, formatValue, scoreText, winPctText, type LeagueData } from "@/lib/league";
 import {
   loadBoxScores,
   loadGameLogs,
@@ -82,7 +83,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   const rising = [...movers].sort((a, b) => b.week - b.season! - (a.week - a.season!)).slice(0, MOVERS);
   const falling = [...movers].sort((a, b) => a.week - a.season! - (b.week - b.season!)).slice(0, MOVERS);
   const allPlay = [...r.teams].sort((a, b) => b.row.beat - a.row.beat || b.row.allPlayPct - a.row.allPlayPct);
-  const signed = (x: number, d = 1) => `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(d)}`;
+  // Values carry a sign; fantasy points do not (lib/format.ts).
+  const points = league.format?.kind === "points";
+  const roto = league.format?.kind === "roto";
+  // One counted game a week: the score is the game, so there is nothing below it to list.
+  const oneGame = !!league.format?.oneGame;
+  const signed = (x: number, d = 1) => (points ? x.toFixed(d) : `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(d)}`);
 
   return (
     <div className="wr">
@@ -103,7 +109,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
       <div className="metrics">
         <Tile
           label="Your week"
-          value={mineRow?.result ? `${mineRow.result} ${mineRow.actual!.win}-${mineRow.actual!.loss}-${mineRow.actual!.tie}` : "—"}
+          value={mineRow?.result ? `${mineRow.result} ${mineRow.score}` : "—"}
           sub={mineRow?.opponentName ? `vs ${mineRow.opponentName}` : undefined}
           tone={mineRow?.result === "W" ? "good" : mineRow?.result === "L" ? "bad" : undefined}
         />
@@ -117,18 +123,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
           }
         />
         <Tile label="Top performer" value={ranked[0] ? signed(ranked[0].week * ranked[0].gp) : "—"} sub={ranked[0] ? `${ranked[0].name} · ${teamName(ranked[0].teamId)}` : undefined} />
-        <Tile label="Best game" value={best[0] ? signed(best[0].gs) : "—"} sub={best[0] ? `${best[0].name} · ${dayLabel(best[0].date)}` : undefined} />
+        {!oneGame && <Tile label="Best game" value={best[0] ? signed(best[0].gs) : "—"} sub={best[0] ? `${best[0].name} · ${dayLabel(best[0].date)}` : undefined} />}
       </div>
 
-      <h2>Matchups</h2>
-      <div className="wr-matchups">
+      {!roto && <h2>Matchups</h2>}
+      {points && <PointsMatchups league={league} r={r} teamName={teamName} me={me.id} />}
+      {!points && !roto && <div className="wr-matchups">
         {r.matchups.map((m) => (
           <MatchupCard key={m.homeId} league={league} m={m} teamName={teamName} me={me.id} />
         ))}
-      </div>
+      </div>}
 
       <h2>Fantasy Team of the Week</h2>
-      <TeamOfWeek seats={teamOfTheWeek(league, r.players)} teamName={teamName} me={me.id} />
+      <TeamOfWeek showGp={!oneGame} plus={points ? "" : "+"} seats={teamOfTheWeek(league, r.players)} teamName={teamName} me={me.id} />
 
       <div className="wr-grid wr-even">
         <section>
@@ -152,7 +159,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
                     <td>{teamName(teamId)}</td>
                     <td>
                       <span className={`wr-res ${row.result === "W" ? "w" : row.result === "L" ? "l" : ""}`}>{row.result ?? "—"}</span>{" "}
-                      <span className="mono">{row.actual ? `${row.actual.win}-${row.actual.loss}-${row.actual.tie}` : ""}</span>
+                      <span className="mono">{row.score}</span>
                     </td>
                     <td className="num">
                       {row.allPlay.win}-{row.allPlay.loss}-{row.allPlay.tie}
@@ -170,7 +177,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
         </section>
 
         <section>
-          <h2>Category leaders</h2>
+          <h2>{points ? "Highs and lows" : "Category leaders"}</h2>
+          {points ? (
+            <HighsAndLows league={league} r={r} teamName={teamName} me={me.id} />
+          ) : (
           <div className="table-scroll">
             <table className="sheet">
               <thead>
@@ -195,13 +205,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
               </tbody>
             </table>
           </div>
+          )}
         </section>
       </div>
 
       <h2>Top players</h2>
-      <PlayerTable rows={ranked.slice(0, TOP)} teamName={teamName} me={me.id} />
+      <PlayerTable points={points} shown={oneGame ? [] : SHOWN} rows={ranked.slice(0, TOP)} teamName={teamName} me={me.id} />
 
-      <div className="wr-grid">
+      {!oneGame && <div className="wr-grid">
         <section>
           <h2>Rising</h2>
           <MoverList rows={rising} teamName={teamName} me={me.id} />
@@ -210,10 +221,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
           <h2>Falling</h2>
           <MoverList rows={falling} teamName={teamName} me={me.id} />
         </section>
-      </div>
+      </div>}
 
-      <h2>Best games</h2>
-      {best.length === 0 ? (
+      {!oneGame && <h2>Best games</h2>}
+      {oneGame ? null : best.length === 0 ? (
         <p className="caption">No game-by-game lines for this week in the export yet.</p>
       ) : (
         <div className="table-scroll">
@@ -224,13 +235,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
                 <th>Player</th>
                 <th className="wr-hide-sm">Team</th>
                 <th>Date</th>
+                {points && <th className="num">FPTS</th>}
                 {SHOWN.map((s) => (
                   <th className="num wr-hide-sm" key={s}>
                     {s}
                   </th>
                 ))}
                 <th className="num wr-hide-sm">FG</th>
-                <th className="num">GS</th>
+                {!points && <th className="num">GS</th>}
               </tr>
             </thead>
             <tbody>
@@ -242,6 +254,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
                   </td>
                   <td className="wr-hide-sm">{teamName(g.teamId)}</td>
                   <td>{dayLabel(g.date)}</td>
+                  {points && <td className="num wr-strong">{signed(g.gs)}</td>}
                   {SHOWN.map((s) => (
                     <td className="num wr-hide-sm" key={s}>
                       {g.line[s] ?? 0}
@@ -250,7 +263,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
                   <td className="num wr-hide-sm">
                     {g.line.FGM ?? 0}-{g.line.FGA ?? 0}
                   </td>
-                  <td className="num wr-strong">{signed(g.gs)}</td>
+                  {!points && <td className="num wr-strong">{signed(g.gs)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -269,7 +282,7 @@ const one = (x: number) => (Math.abs(x) < 0.05 ? "0.0" : x.toFixed(1));
  * The best lineup of the week as a bar chart (Starter Rankings' look): headshot, a bar
  * sized by the week's total value with the value on it, then slot, player and team.
  */
-function TeamOfWeek({ seats, teamName, me }: { seats: TeamOfWeekSeat[]; teamName: (id: number) => string; me: number }) {
+function TeamOfWeek({ seats, teamName, me, plus, showGp }: { plus: string; showGp: boolean; seats: TeamOfWeekSeat[]; teamName: (id: number) => string; me: number }) {
   if (!seats.some((s) => s.player)) return <p className="caption">No player lines for this week in the export.</p>;
   const top = Math.max(...seats.map((s) => s.total ?? 0), 1);
   let util = 0;
@@ -286,7 +299,7 @@ function TeamOfWeek({ seats, teamName, me }: { seats: TeamOfWeekSeat[]; teamName
                 className={`sr-bar-fill${s.player ? "" : " sr-bar-empty"}`}
                 style={{ height: `${Math.max(((s.total ?? 0) / top) * 100, 6)}%` }}
               >
-                <span className="sr-bar-rank">{s.total == null ? "—" : `+${s.total.toFixed(1)}`}</span>
+                <span className="sr-bar-rank">{s.total == null ? "—" : `${plus}${s.total.toFixed(1)}`}</span>
               </div>
             </div>
           </div>
@@ -318,7 +331,7 @@ function TeamOfWeek({ seats, teamName, me }: { seats: TeamOfWeekSeat[]; teamName
                 <span className={`wr-totw-team${s.player.teamId === me ? " wr-me-cell" : ""}`}>
                   {teamName(s.player.teamId)}
                 </span>
-                <span className="wr-totw-gp">{s.player.gp} GP</span>
+                {showGp && <span className="wr-totw-gp">{s.player.gp} GP</span>}
               </>
             ) : (
               <span className="wr-totw-team">—</span>
@@ -335,7 +348,7 @@ function TeamOfWeek({ seats, teamName, me }: { seats: TeamOfWeekSeat[]; teamName
             <th>Slot</th>
             <th>Player</th>
             <th>Team</th>
-            <th className="num">Value</th>
+            <th className="num">{plus ? "Value" : "FPTS"}</th>
           </tr>
         </thead>
         <tbody>
@@ -344,7 +357,7 @@ function TeamOfWeek({ seats, teamName, me }: { seats: TeamOfWeekSeat[]; teamName
               <td>{labels[i]}</td>
               <td>{s.player ? <PlayerLink name={s.player.name} /> : "—"}</td>
               <td>{s.player ? teamName(s.player.teamId) : ""}</td>
-              <td className="num mono">{s.total == null ? "" : `+${s.total.toFixed(1)}`}</td>
+              <td className="num mono">{s.total == null ? "" : `${plus}${s.total.toFixed(1)}`}</td>
             </tr>
           ))}
         </tbody>
@@ -385,7 +398,14 @@ function MatchupCard({
 }) {
   const lower = new Set(league.lowerIsBetter);
   // Scoreboard order (ESPN's), as every scoreboard in the app keeps it.
-  const cats = league.categories;
+  const cats = league.categories.filter((c) => c !== "FPTS"); // the score itself, in a points league
+  // Forecasts are logged for the site's own scoring only.
+  const forecasts = !league.format;
+  // A points card's score is one side's own total: its opponent's is on the row below.
+  const score = (you: number[], opp: number[]) =>
+    league.format?.kind === "points"
+      ? formatValue("FPTS", categoryValue(league.stats, you, "FPTS"))
+      : scoreText(league, you, opp);
   const sides = [
     { id: m.homeId, vec: m.home, other: m.away, won: m.score.home, lost: m.score.away, pre: m.pre?.home, xc: m.pre?.xHome },
     { id: m.awayId, vec: m.away, other: m.home, won: m.score.away, lost: m.score.home, pre: m.pre?.away, xc: m.pre?.xAway },
@@ -398,8 +418,8 @@ function MatchupCard({
           <colgroup>
             <col className="wr-col-team" />
             <col className="wr-col-score" />
-            <col className="wr-col-pre" />
-            <col className="wr-col-xc" />
+            {forecasts && <col className="wr-col-pre" />}
+            {forecasts && <col className="wr-col-xc" />}
             {cats.map((c) => (
               <col key={c} />
             ))}
@@ -408,8 +428,8 @@ function MatchupCard({
             <tr>
               <th aria-label="Team" />
               <th className="num">Score</th>
-              <th className="num">Pre-week</th>
-              <th className="num" title="Expected categories won, pre-week">xCats</th>
+              {forecasts && <th className="num">Pre-week</th>}
+              {forecasts && <th className="num" title="Expected categories won, pre-week">xCats</th>}
               {cats.map((c) => (
                 <th key={c} className="num">
                   {c}
@@ -425,10 +445,10 @@ function MatchupCard({
                   {m.upset && s.id === m.winnerId && <span className="wr-upset">Upset</span>}
                 </td>
                 <td className="num mono wr-strong">
-                  {s.won}-{s.lost}-{m.score.tie}
+                  {score(s.vec, s.other)}
                 </td>
-                <td className="num mono">{s.pre == null ? "—" : winPctText(s.pre)}</td>
-                <td className="num mono">{s.xc == null ? "—" : s.xc.toFixed(1)}</td>
+                {forecasts && <td className="num mono">{s.pre == null ? "—" : winPctText(s.pre)}</td>}
+                {forecasts && <td className="num mono">{s.xc == null ? "—" : s.xc.toFixed(1)}</td>}
                 {cats.map((c) => {
                   const a = categoryValue(league.stats, s.vec, c);
                   const b = categoryValue(league.stats, s.other, c);
@@ -448,7 +468,7 @@ function MatchupCard({
   );
 }
 
-function PlayerTable({ rows, teamName, me }: { rows: RecapPlayer[]; teamName: (id: number) => string; me: number }) {
+function PlayerTable({ rows, teamName, me, points, shown }: { points: boolean; shown: string[]; rows: RecapPlayer[]; teamName: (id: number) => string; me: number }) {
   if (!rows.length) return <p className="caption">No player lines for this week in the export.</p>;
   return (
     <div className="table-scroll">
@@ -458,15 +478,17 @@ function PlayerTable({ rows, teamName, me }: { rows: RecapPlayer[]; teamName: (i
             <th className="num">#</th>
             <th>Player</th>
             <th className="wr-hide-sm">Team</th>
-            <th className="num">GP</th>
-            {SHOWN.map((s) => (
+            {shown.length > 0 && <th className="num">GP</th>}
+            {points && <th className="num">FPTS</th>}
+            {points && shown.length > 0 && <th className="num">FP/G</th>}
+            {shown.map((s) => (
               <th className="num wr-hide-sm" key={s}>
                 {s}
               </th>
             ))}
-            <th className="num">Total</th>
-            <th className="num wr-hide-sm">Per game</th>
-            <th className="num">Season</th>
+            {!points && <th className="num">Total</th>}
+            {!points && <th className="num wr-hide-sm">Per game</th>}
+            <th className="num">{points ? "Season FP/G" : "Season"}</th>
           </tr>
         </thead>
         <tbody>
@@ -477,14 +499,16 @@ function PlayerTable({ rows, teamName, me }: { rows: RecapPlayer[]; teamName: (i
                 <PlayerLink name={p.name} />
               </td>
               <td className="wr-hide-sm">{teamName(p.teamId)}</td>
-              <td className="num">{p.gp}</td>
-              {SHOWN.map((s) => (
+              {shown.length > 0 && <td className="num">{p.gp}</td>}
+              {points && <td className="num wr-strong">{one(p.week * p.gp)}</td>}
+              {points && shown.length > 0 && <td className="num">{one(p.week)}</td>}
+              {shown.map((s) => (
                 <td className="num wr-hide-sm" key={s}>
                   {one(p.perGame[s] ?? 0)}
                 </td>
               ))}
-              <td className="num wr-strong">{one(p.week * p.gp)}</td>
-              <td className="num wr-hide-sm">{one(p.week)}</td>
+              {!points && <td className="num wr-strong">{one(p.week * p.gp)}</td>}
+              {!points && <td className="num wr-hide-sm">{one(p.week)}</td>}
               <td className="num">{p.season == null ? "—" : one(p.season)}</td>
             </tr>
           ))}

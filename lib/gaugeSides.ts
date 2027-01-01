@@ -81,6 +81,8 @@ export const irOf = (l: LineupOrder) =>
 export function liveSides(league: LeagueData, matchup: Matchup, isHome: boolean, live: GaugeLive) {
   const youRaw = isHome ? matchup.home : matchup.away;
   const oppRaw = isHome ? matchup.away : matchup.home;
+  // One counted game a week: the sides already price who plays and what is left.
+  if (league.format?.oneGame) return { you: youRaw, opp: oppRaw };
   const you = applyAvailability(
     league,
     remainingSide(league, liveRoster(league, youRaw, live.youToday, live.youAdded), live.youPlayed, live.gameLeft)
@@ -132,6 +134,9 @@ export function projectedSides(
 ) {
   const base = liveSides(league, matchup, isHome, live);
   const win = moveWindow(league, live.gameLeft, today);
+  if (league.format?.oneGame) {
+    return { base, you: withWeekTerm(league, base.you), opp: withWeekTerm(league, base.opp), crowded: null, win };
+  }
   const crowded = crowdedFor(league, base.you, live.you, base.opp, live.opp, live.youToday, win);
   const window = { dates: win.dates, teams: win.teams, slots: win.slots, layout: startingLayout(league) };
   const youLineup = lineupOrder(live.youToday);
@@ -153,6 +158,7 @@ export function observerSides(
   today: string | null
 ) {
   const base = liveSides(league, matchup, true, live);
+  if (league.format?.oneGame) return { home: withWeekTerm(league, base.you), away: withWeekTerm(league, base.opp) };
   const win = moveWindow(league, live.gameLeft, today);
   const window = { dates: win.dates, teams: win.teams, slots: win.slots, layout: startingLayout(league) };
   const homeLineup = lineupOrder(live.youToday);

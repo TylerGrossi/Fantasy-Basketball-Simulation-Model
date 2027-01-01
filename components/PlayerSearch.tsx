@@ -26,6 +26,7 @@ export default function PlayerSearch({
   onPick,
   label = "Search for a player",
   exclude,
+  placeholder = "Search players",
 }: {
   pool: PoolPlayer[];
   /** The currently chosen name — shown as the placeholder, not the value. */
@@ -34,6 +35,7 @@ export default function PlayerSearch({
   label?: string;
   /** A name to leave out, so Compare can't offer the player already on the other side. */
   exclude?: string;
+  placeholder?: string;
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -68,7 +70,7 @@ export default function PlayerSearch({
         // The chosen player shows as the PLACEHOLDER rather than the value, so the field
         // is always ready to type into — having to clear a name first is exactly the
         // friction this replaced.
-        placeholder={value || "Search players"}
+        placeholder={value || placeholder}
         value={query}
         onChange={(e) => {
           setQuery(e.target.value);

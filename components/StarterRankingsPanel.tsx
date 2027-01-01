@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { PoolPlayer } from "@/lib/league";
-import { starterRankings } from "@/lib/playerPool";
+import { poolPoints, rosterStrength, STARTER_LAYOUT, starterRankings } from "@/lib/playerPool";
 import StarterRankingsView from "./StarterRankingsView";
 import StrengthByPosition from "./StrengthByPosition";
 
@@ -18,11 +18,15 @@ export default function StarterRankingsPanel({
   pool,
   teamNames,
   defaultTeam,
+  layout = STARTER_LAYOUT,
 }: {
   pool: PoolPlayer[];
   teamNames: string[];
   defaultTeam: string;
+  /** The league's starting slots. */
+  layout?: string[];
 }) {
+  const points = poolPoints(pool);
   const [selected, setSelected] = useState(defaultTeam);
 
   /**
@@ -33,17 +37,14 @@ export default function StarterRankingsPanel({
    * One statistic, one number, both pages.
    */
   const valueRows = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const p of pool) {
-      if (!p.owner) continue;
-      totals.set(p.owner, (totals.get(p.owner) ?? 0) + (p.value ?? 0));
-    }
+    const by = new Map<string, PoolPlayer[]>();
+    for (const p of pool) if (p.owner) by.set(p.owner, [...(by.get(p.owner) ?? []), p]);
     return teamNames
-      .map((name) => ({ name, total: totals.get(name) ?? 0 }))
+      .map((name) => ({ name, total: rosterStrength(by.get(name) ?? [], layout) }))
       .sort((a, b) => b.total - a.total);
-  }, [pool, teamNames]);
+  }, [pool, teamNames, layout]);
 
-  const ranks = useMemo(() => starterRankings(pool, selected), [pool, selected]);
+  const ranks = useMemo(() => starterRankings(pool, selected, layout), [pool, selected, layout]);
 
   return (
     <div className="sr-panel">
@@ -53,7 +54,7 @@ export default function StarterRankingsPanel({
             <tr>
               <th className="num">Rank</th>
               <th>Team</th>
-              <th className="num">Total Value</th>
+              <th className="num">{points ? "Starters FP/G" : "Total Value"}</th>
             </tr>
           </thead>
           <tbody>
@@ -70,7 +71,7 @@ export default function StarterRankingsPanel({
                   </button>
                 </td>
                 <td className="num">
-                  {r.total >= 0 ? "+" : ""}
+                  {!points && r.total >= 0 ? "+" : ""}
                   {r.total.toFixed(1)}
                 </td>
               </tr>

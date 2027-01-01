@@ -62,6 +62,11 @@ export interface LeagueMeta {
    * margin is drawn from this instead (correlatedWins). Absent: the old single-matrix draw.
    */
   weekCorrelation?: number[][];
+  /**
+   * Set when Settings has picked another scoring format (lib/format.ts). In a points league
+   * `categories` lists the total (FPTS) and the stats that score, and FPTS alone decides.
+   */
+  format?: import("./format").LeagueFormat;
 }
 
 export interface MatchupOutcome {
@@ -69,8 +74,13 @@ export interface MatchupOutcome {
   win: number;
   loss: number;
   tie: number;
-  /** Expected number of categories won (the sum of the per-category probabilities). */
+  /**
+   * Expected number of categories won (the sum of the per-category probabilities). In a
+   * points league: your projected fantasy points, the number every comparison ranks on.
+   */
   expectedCats: number;
+  /** Points leagues: the opponent's projected fantasy points. */
+  oppExpected?: number;
   /** P(you win), per scored category, aligned to `meta.categories`. */
   categoryProbs: number[];
   /** Distribution over the number of categories won: dist[k] = P(exactly k). */
@@ -412,6 +422,19 @@ export function correlatedWins(
   return counts.map((x) => x / COPULA_DRAWS);
 }
 
+/** Where a points league keeps its total in the stat vectors, or -1 in a category league. */
+export const pointsIndex = (meta: Pick<LeagueMeta, "format" | "stats">): number =>
+  meta.format?.kind === "points" ? meta.stats.indexOf("FPTS") : -1;
+
+/**
+ * What a side is expected to score this week in the league's own unit: categories won, or
+ * fantasy points. Every "is this move better" comparison ranks on it.
+ */
+export function expectedScore(meta: LeagueMeta, you: Moments, opp: Moments): number {
+  const i = pointsIndex(meta);
+  return i >= 0 ? you.mu[i] : categoryProbabilities(meta, you, opp).reduce((a, b) => a + b, 0);
+}
+
 /** Full matchup outcome from two teams' moment vectors. */
 export function matchupOutcome(
   meta: LeagueMeta,
@@ -419,6 +442,12 @@ export function matchupOutcome(
   opp: Moments
 ): MatchupOutcome {
   const categoryProbs = categoryProbabilities(meta, you, opp);
+  const total = pointsIndex(meta);
+  if (total >= 0) {
+    // Points: the higher total wins the week. The stats beside it are for reading, not scoring.
+    const win = categoryProbs[meta.categories.indexOf("FPTS")] ?? 0.5;
+    return { win, loss: 1 - win, tie: 0, expectedCats: you.mu[total], oppExpected: opp.mu[total], categoryProbs, distribution: [1 - win, win] };
+  }
   const n = categoryProbs.length;
   const corr = meta.categoryCorrelation;
   const distribution =

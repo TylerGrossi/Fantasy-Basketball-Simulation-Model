@@ -25,6 +25,7 @@ import type { BoxLine, GameLogs } from "./loadLeague";
 import { dayRange } from "./dates";
 import { forecastFor, type PreWeekLog } from "./predictions";
 import { makeGameValuer, makeValuer } from "./percentiles";
+import { fantasyPoints } from "./format";
 
 export interface RaceDay {
   date: string;
@@ -98,6 +99,8 @@ export interface PlayerWeek {
 
 export interface DayCell {
   gs: number;
+  /** Points leagues: the category Game Score, for the shading (gs is fantasy points). */
+  tone?: number;
   line: StatLine;
 }
 
@@ -113,6 +116,8 @@ export interface SideDetail {
   heat: Record<string, Record<string, number>>;
   /** player -> his week against his season (players with STORY_MIN_GP+ games). */
   vsSeason: Record<string, PlayerWeek>;
+  /** Points leagues: each player's fantasy points in the week, most first. */
+  scored?: Array<{ name: string; gp: number; pts: number }>;
 }
 
 export interface WeekStoryData {
@@ -149,7 +154,8 @@ function tallyVec(league: LeagueData, a: number[], b: number[]) {
   let win = 0;
   let loss = 0;
   let tie = 0;
-  for (const c of league.categories) {
+  // A points week is one result, on the total.
+  for (const c of league.format?.kind === "points" ? ["FPTS"] : league.categories) {
     const d = leadOf(league, c, a, b);
     if (Math.abs(d) < 1e-9) tie += 1;
     else if (d > 0) win += 1;
@@ -209,8 +215,11 @@ export function buildWeekStory(args: {
   const n = league.stats.length;
   const pool: PoolPlayer[] = league.seasonData?.playerPool ?? [];
   const poolBy = new Map(pool.map((p) => [p.name, p]));
-  const gameValue = makeGameValuer(pool, gameSpread);
-  const value = makeValuer(pool);
+  const gameValue = makeGameValuer(pool, gameSpread, league.format);
+  const points = league.format?.kind === "points";
+  // Shading asks "a big night for him?", which a category score answers in any league.
+  const shade = points ? makeGameValuer(pool, gameSpread) : gameValue;
+  const value = makeValuer(pool, league.format);
   const gsOf = (line: StatLine) => Object.values(gameValue(line)).reduce((a, b) => a + b, 0);
 
   // ---- day-by-day running totals ----
@@ -273,7 +282,13 @@ export function buildWeekStory(args: {
     return { cat, days, ledFrom, changes };
   });
 
-  const byDay = dates.map((date, i) => ({ date, ...tallyVec(league, cumF[i], cumO[i]) }));
+  const total = (v: number[]) => Math.round(categoryValue(league.stats, v, "FPTS"));
+  const byDay = dates.map((date, i) => ({
+    date,
+    ...(league.format?.kind === "points"
+      ? { win: total(cumF[i]), loss: total(cumO[i]), tie: 0 } // running fantasy points
+      : tallyVec(league, cumF[i], cumO[i])),
+  }));
 
   // ---- the pre-week forecast ----
   const fc = forecastFor(preLog, league, period, focusId);
@@ -311,7 +326,7 @@ export function buildWeekStory(args: {
   const logIdx = logs ? logs.stats : league.stats;
   const side = (id: number, lines: BoxLine[]) => {
     const played = lines.filter((l) => l.v);
-    const ptsAt = box ? box.stats.indexOf("PTS") : -1;
+    const ptsAt = box ? box.stats.indexOf(points ? "FPTS" : "PTS") : -1;
     const players = [...played]
       .sort((a, b) => (b.v![ptsAt] ?? 0) - (a.v![ptsAt] ?? 0))
       .map((l) => l.name);
@@ -319,7 +334,11 @@ export function buildWeekStory(args: {
     const days: SideDetail["days"] = {};
     for (const l of per?.[String(id)] ?? []) {
       const line = lineOf(logIdx, l.v);
-      (days[l.name] ??= {})[l.date] = { gs: gsOf(line), line };
+      (days[l.name] ??= {})[l.date] = {
+        gs: gsOf(line),
+        line,
+        ...(points ? { tone: Object.values(shade(line)).reduce((a, b) => a + b, 0) } : {}),
+      };
     }
 
     const heat: SideDetail["heat"] = {};
@@ -331,11 +350,19 @@ export function buildWeekStory(args: {
       if (!p) continue;
       const seasonLine = p as unknown as StatLine;
       // Single-game z, and the gap scaled to the week's average of `gp` games.
-      const zw = gameValue(perGame);
-      const zs = gameValue(seasonLine);
+      const zw = shade(perGame);
+      const zs = shade(seasonLine);
       const k = Math.sqrt(l.gp);
       const row: Record<string, number> = {};
-      for (const [col, cat] of HEAT_COLS) row[col] = ((zw[cat] ?? 0) - (zs[cat] ?? 0)) * k;
+      if (points) {
+        // Only the points are scored, so only they are shaded: against his own average.
+        const w = league.format?.weights ?? {};
+        const avg = fantasyPoints(w, seasonLine);
+        const cv = league.format?.cv ?? 0.4;
+        if (avg > 0) row.FPTS = ((fantasyPoints(w, perGame) - avg) / (avg * cv)) * k;
+      } else {
+        for (const [col, cat] of HEAT_COLS) row[col] = ((zw[cat] ?? 0) - (zs[cat] ?? 0)) * k;
+      }
       heat[l.name] = row;
       if (l.gp >= STORY_MIN_GP && typeof p.value === "number") {
         const w = value(perGame);
@@ -343,7 +370,10 @@ export function buildWeekStory(args: {
       }
     }
     const vsSeason = Object.fromEntries(weeks.map((w) => [w.name, w]));
-    return { detail: { players, days, heat, vsSeason }, weeks };
+    const scored = points
+      ? played.map((l) => ({ name: l.name, gp: l.gp, pts: l.v![ptsAt] ?? 0 })).sort((a, b) => b.pts - a.pts)
+      : undefined;
+    return { detail: { players, days, heat, vsSeason, ...(scored ? { scored } : {}) }, weeks };
   };
   const fs = side(focusId, box?.focus ?? []);
   const os = side(oppId, box?.opp ?? []);

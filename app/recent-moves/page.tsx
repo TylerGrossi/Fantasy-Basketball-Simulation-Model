@@ -1,3 +1,4 @@
+import { shownPool } from "@/lib/playerPool";
 import { loadLeague } from "@/lib/loadLeague";
 import { buildSeasonPack } from "@/lib/seasonOdds";
 import RecentMovesView from "@/components/RecentMovesView";
@@ -26,10 +27,11 @@ export default async function Page() {
    * note about payload size). `null` for the handful of players who have since left the
    * pool entirely — 12 of 838 rows — which the column prints as a dash.
    */
+  const points = league.format?.kind === "points";
   const valueOf = new Map(
-    (league.seasonData?.playerPool ?? []).map((p) => [p.name, p.value])
+    (league.seasonData?.playerPool ?? []).map((p) => [p.name, shownPool(p)])
   );
-  const rows = moves.map((m) => ({ ...m, value: valueOf.get(m.player) ?? null }));
+  const rows = moves.map((m) => ({ ...m, value: valueOf.get(m.player) ?? null, ...(points ? { points } : {}) }));
 
   // This matchup's "acquisitions used of allowed", per team NAME — ESPN's own counter,
   // from the current period's results. Absent for a team the export could not resolve.
@@ -45,7 +47,7 @@ export default async function Page() {
    * engine as the Playoffs page and Streamers). Only the players these moves touch cross
    * to the client, plus the engine's inputs - not the pool.
    */
-  const pack = league.teams.length
+  const pack = league.teams.length && league.format?.kind !== "roto"
     ? buildSeasonPack(league, league.teams[0].id, new Set(moves.map((m) => m.player)))
     : null;
   const odds = pack

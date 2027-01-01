@@ -1,3 +1,4 @@
+import { isPoints, valueLabel, valueNote, valueText } from "@/lib/format";
 import { scheduledGames, type LeagueData, type PlayerRow, type TeamSide } from "@/lib/league";
 import { byLineup, type LineupOrder } from "@/lib/lineupOrder";
 import GamesLeftCell from "./GamesLeftCell";
@@ -90,7 +91,7 @@ function RosterTable({
   lineup?: LineupOrder;
   xgl?: Map<string, number>;
 }) {
-  const cols = SHOWN.filter((s) => league.stats.includes(s));
+  const cols = ["FPTS", ...SHOWN].filter((s) => league.stats.includes(s));
   // Today's ESPN lineup, PG first and IR last; before live slots arrive (or for anyone
   // ESPN has not slotted), most games left then points per game, as before.
   const sorted = byLineup(players, lineup, (a, b) => {
@@ -115,8 +116,8 @@ function RosterTable({
               </th>
             )}
             {/* Value, all 15 categories (the same number that decides who sits on a crowded day). */}
-            <th className="num" title="Value over all 15 league categories: standard deviations above a replacement-level player">
-              Value
+            <th className="num" title={valueNote(league.format, league.categories.length)}>
+              {valueLabel(league.format)}
             </th>
             {cols.map((c) => (
               <th key={c} className="num">
@@ -137,10 +138,10 @@ function RosterTable({
               <td
                 className="num"
                 style={{
-                  color: (p.value ?? 0) > 0 ? "var(--good)" : (p.value ?? 0) < 0 ? "var(--bad)" : undefined,
+                  color: isPoints(league.format) ? undefined : (p.value ?? 0) > 0 ? "var(--good)" : (p.value ?? 0) < 0 ? "var(--bad)" : undefined,
                 }}
               >
-                {typeof p.value === "number" ? `${p.value > 0 ? "+" : ""}${p.value.toFixed(1)}` : "—"}
+                {typeof p.value === "number" ? valueText(league.format, p.value, 1) : "—"}
               </td>
               {cols.map((c) => (
                 <td key={c} className="num">

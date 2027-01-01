@@ -22,6 +22,7 @@ import { byLineup, type LineupOrder } from "@/lib/lineupOrder";
 import { usePlanPrep } from "@/lib/usePlanPrep";
 import { remotePut, useRemotePull } from "@/lib/remoteSync";
 import { tryouts, useTryouts } from "@/lib/tryouts";
+import { words } from "@/lib/format";
 import { ShuffleIcon, StarIcon } from "./Icons";
 import PlayerLink from "./PlayerLink";
 
@@ -67,6 +68,8 @@ interface Stored {
 }
 
 const KEY = "fbb.planner.v1";
+/** The Moves menu's last entry, where a league sets no weekly limit. */
+const NO_LIMIT = 14;
 const DEFAULTS: Stored = { moves: [], objective: "cats", horizon: "season", maxMoves: null };
 
 function readStore(): Record<string, Stored> {
@@ -76,6 +79,12 @@ function readStore(): Record<string, Stored> {
     return {};
   }
 }
+
+/** This week's other plans (another team or league format); older weeks are let go. */
+const sameWeek = (key: string) => {
+  const week = key.split(":").slice(0, 2).join(":") + ":";
+  return Object.fromEntries(Object.entries(readStore()).filter(([k]) => k.startsWith(week)));
+};
 
 export default function WeekPlanner({
   league,
@@ -95,14 +104,15 @@ export default function WeekPlanner({
   );
 
   // ---- persisted plan, one per season / week / team ----
-  const storeKey = `${league.season}:${league.period}:${teamId}`;
+  // Another league format keeps its own plan.
+  const storeKey = `${league.season}:${league.period}:${teamId}${league.format ? `:${league.format.id.replace("sleeper:", "")}` : ""}`;
   const [state, setState] = useState<Stored>(DEFAULTS);
   useEffect(() => {
     setState({ ...DEFAULTS, ...readStore()[storeKey] });
   }, [storeKey]);
   const saveLocal = (next: Stored) => {
     try {
-      window.localStorage.setItem(KEY, JSON.stringify({ [storeKey]: next }));
+      window.localStorage.setItem(KEY, JSON.stringify({ ...sameWeek(storeKey), [storeKey]: next }));
     } catch {
       // Storage blocked — the plan still works for this visit.
     }
@@ -129,6 +139,11 @@ export default function WeekPlanner({
       return next;
     });
 
+  // What a move is measured in: games started, or projected points in a points league.
+  const oneGame = !!league.format?.oneGame;
+  const word = words(league);
+  const total = (e: PlanEvaluation) => (word.points ? e.expectedCats : e.started);
+  const gainText = (v: number) => (word.points ? `${signed(Math.round(v * 10) / 10 || 0, word.dp)} ${word.unit}` : `${signed(v)} starts`);
   const protect = useMemo(() => new Set(settings.untouchables), [settings.untouchables]);
   const evaluation = useMemo(() => evaluatePlan(prep, state.moves), [prep, state.moves]);
   const horizon: PlanHorizon = state.horizon ?? "season";
@@ -149,12 +164,16 @@ export default function WeekPlanner({
     const out = new Map<string, number | null>();
     for (const m of evaluation.applied) {
       const without = evaluatePlan(prep, state.moves.filter((x) => x.id !== m.id));
-      out.set(m.id, without.invalid.size > evaluation.invalid.size ? null : evaluation.started - without.started);
+      out.set(m.id, without.invalid.size > evaluation.invalid.size ? null : total(evaluation) - total(without));
     }
     return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prep, state.moves, evaluation]);
 
-  const movesLeft = acq ? Math.max(0, acq.max - acq.used) : 7;
+  // No weekly limit (Sleeper): as many as help.
+  const noLimit = !acq && league.format?.weeklyAdds === null;
+  const weekly = league.format?.weeklyAdds;
+  const movesLeft = acq ? Math.max(0, acq.max - acq.used) : noLimit ? NO_LIMIT : (league.format?.weeklyAdds ?? 7);
   const maxMoves = state.maxMoves ?? movesLeft;
   const planned = evaluation.applied.filter(isAdd).length;
   // Only pickups count against the limit; activations are free.
@@ -165,7 +184,7 @@ export default function WeekPlanner({
     setBusy(true);
     setTimeout(() => {
       const moves = optimizePlan(prep, state.moves, {
-        objective: state.objective,
+        objective: oneGame ? "cats" : state.objective,
         maxMoves,
         protect,
         horizon,
@@ -235,7 +254,7 @@ export default function WeekPlanner({
             move,
             bad,
             row: e.rows.find((r) => r.name === t.name),
-            gained: e.started - evaluation.started,
+            gained: total(e) - total(evaluation),
             win: matchupOutcome(league, e.moments, oppMoments).win,
           };
         }),
@@ -337,20 +356,24 @@ export default function WeekPlanner({
     <div className="pl pl3">
       <div className="metrics metrics-slim">
         <Tile
-          label="Started games"
+          label={oneGame ? "Games to pick from" : "Started games"}
           value={String(evaluation.started)}
           sub={vsNoMoves(evaluation.started - evaluation.baseStarted)}
         />
         <Tile
-          label="Expected cats"
-          value={evaluation.expectedCats.toFixed(2)}
-          sub={vsNoMoves(evaluation.expectedCats - evaluation.baseCats, 2)}
+          label={word.expected}
+          value={evaluation.expectedCats.toFixed(word.dp)}
+          sub={vsNoMoves(evaluation.expectedCats - evaluation.baseCats, word.dp)}
         />
-        <Tile label="Win chance" value={winPctText(planWin)} sub={vsNoMoves((planWin - baseWin) * 100, 1, " pts")} />
+        <Tile
+          label="Win chance"
+          value={winPctText(planWin)}
+          sub={vsNoMoves((planWin - baseWin) * 100, 1, word.points ? "%" : " pts")}
+        />
         <Tile
           label="Moves"
-          value={`${planned} / ${maxMoves}`}
-          sub={`${acq ? `${acq.used} of ${acq.max} already used` : "limit unknown"}${
+          value={noLimit && maxMoves === NO_LIMIT ? String(planned) : `${planned} / ${maxMoves}`}
+          sub={`${acq ? `${acq.used} of ${acq.max} already used` : weekly ? `${weekly} a week allowed` : noLimit ? "no weekly limit" : "limit unknown"}${
             activations ? ` · ${activations} activation${activations > 1 ? "s" : ""}` : ""
           }`}
         />
@@ -404,7 +427,7 @@ export default function WeekPlanner({
               />
               Keep my season safe
             </label>
-            <label className="pl3-opt">
+            {!oneGame && <label className="pl3-opt">
               Optimize for
               <select
                 className="field field-select"
@@ -414,13 +437,13 @@ export default function WeekPlanner({
                 <option value="cats">Winning the matchup</option>
                 <option value="games">Most games started</option>
               </select>
-            </label>
+            </label>}
             <label className="pl3-opt">
               Moves
               <select className="field field-select" value={maxMoves} onChange={(e) => update({ maxMoves: Number(e.target.value) })}>
                 {Array.from({ length: Math.max(15, maxMoves + 1) }, (_, i) => (
                   <option key={i} value={i}>
-                    {i}
+                    {noLimit && i === NO_LIMIT ? "No limit" : i}
                     {i === movesLeft && acq ? " (left this week)" : ""}
                   </option>
                 ))}
@@ -448,7 +471,7 @@ export default function WeekPlanner({
                 <span className="pl-num">{moveNo.get(m.id)}</span>
                 <span className="pl-date">{dayLabel(m.date).split(" ")[0]}</span> {isAdd(m) ? "Add" : "Activate"}{" "}
                 <PlayerLink name={m.add} />, {m.drop ? <>drop <PlayerLink name={m.drop} /></> : <em>open spot</em>}
-                <span className="pl3-gain mono">{g == null ? "later move needs it" : `${signed(g)} starts`}</span>
+                <span className="pl3-gain mono">{g == null ? "later move needs it" : gainText(g)}</span>
                 <button
                   type="button"
                   className="pl3-x"
@@ -488,14 +511,14 @@ export default function WeekPlanner({
                 return (
                   <th key={d} className={`ws-day${d === win.today ? " ws-today" : ""}${plannable.has(d) ? "" : " ws-past"}`}>
                     {dayLabel(d)}
-                    {open != null && (
+                    {open != null && !oneGame && (
                       <span className={`pl3-open${open > 0 ? " has-open" : ""}`}>{open > 0 ? `${open} open` : "full"}</span>
                     )}
                   </th>
                 );
               })}
-              <th className="num" title="Started games from the first day a move can change">
-                Starts
+              <th className="num" title={oneGame ? "Games a lineup player can take his one score from" : "Started games from the first day a move can change"}>
+                {oneGame ? "Games" : "Starts"}
               </th>
             </tr>
           </thead>
@@ -557,7 +580,7 @@ export default function WeekPlanner({
                       <span className="pl3-badtxt">{x.bad}</span>
                     ) : (
                       <>
-                        <b className={x.gained > 0 ? "fs-up" : x.gained < 0 ? "fs-down" : ""}>{signed(x.gained)} starts</b>
+                        <b className={x.gained > 0 ? "fs-up" : x.gained < 0 ? "fs-down" : ""}>{gainText(x.gained)}</b>
                         {" · win "}
                         {winPctText(planWin)} → <b className={x.win > planWin + 0.0005 ? "fs-up" : x.win < planWin - 0.0005 ? "fs-down" : ""}>{winPctText(x.win)}</b>
                       </>
@@ -587,7 +610,7 @@ export default function WeekPlanner({
                     title = "Starts for you";
                   } else if (game) {
                     cls += " ws-sits";
-                    title = "Has a game but your lineup is full";
+                    title = oneGame ? "Would not make your lineup" : "Has a game but your lineup is full";
                   }
                   if (d === win.today) cls += " ws-today";
                   return (
@@ -600,7 +623,7 @@ export default function WeekPlanner({
               </tr>
             ))}
           </tbody>
-          <tfoot>
+          {!oneGame && <tfoot>
             <tr>
               <td />
               <td />
@@ -633,10 +656,20 @@ export default function WeekPlanner({
               })}
               <td className="num mono">{evaluation.baseStarted}</td>
             </tr>
-          </tfoot>
+          </tfoot>}
         </table>
       </div>
       {win.rosterLocked && <p className="pl3-foot">Today is locked, moves count from tomorrow</p>}
+    </div>
+  );
+}
+
+function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="metric">
+      <div className="eyebrow">{label}</div>
+      <div className="metric-value mono">{value}</div>
+      <div className="metric-delta mono">{sub}</div>
     </div>
   );
 }
@@ -688,20 +721,10 @@ function GridCell({
   );
 }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div className="metric">
-      <div className="eyebrow">{label}</div>
-      <div className="metric-value mono">{value}</div>
-      <div className="metric-delta mono">{sub}</div>
-    </div>
-  );
-}
-
 const MOVE_COLORS = 8;
-const signed = (v: number, dp = 0) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(dp)}`;
 /** A tile's second line. Rounded first, so a hair under zero does not read as a loss. */
 const vsNoMoves = (v: number, dp = 0, unit = "") => `${signed(Number(v.toFixed(dp)), dp)}${unit} vs no moves`;
+const signed = (v: number, dp = 0) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(dp)}`;
 
 /**
  * The grid's two groups: players no move touches, in today's lineup order; then, move by

@@ -9,6 +9,7 @@ import { gamesPerWeek, type SeasonPack } from "@/lib/seasonOdds";
 import { dayLabel } from "@/lib/dates";
 import { usePlanPrep } from "@/lib/usePlanPrep";
 import { tryouts, useTryouts } from "@/lib/tryouts";
+import { shownValue, valueLabel, words } from "@/lib/format";
 import { useMoveOdds } from "@/lib/useMoveOdds";
 import LiveBadge from "./LiveBadge";
 import PlayerLink from "./PlayerLink";
@@ -65,6 +66,9 @@ export default function StreamersView({
     liveEnabled
   );
   const tried = useTryouts();
+  // One counted game a week: points gained, not nights started (lib/oneGame.ts).
+  const oneGame = !!league.format?.oneGame;
+  const t = words(league);
   const protect = useMemo(() => new Set(settings.untouchables), [settings.untouchables]);
 
   const [query, setQuery] = useState("");
@@ -123,14 +127,15 @@ export default function StreamersView({
         drop: r.drop?.name ?? null,
         plays: me?.playing ?? new Set<string>(),
         starts: me?.starts ?? new Set<string>(),
-        gained: e.started - base.started,
+        fpg: t.points ? r.add.avg[league.stats.indexOf("FPTS")] : 0,
+        gained: t.points ? round1(e.expectedCats - base.expectedCats) : e.started - base.started,
         moments: e.moments,
         win: matchupOutcome(league, e.moments, oppMoments).win,
         // An open spot costs nobody, so the pickup brings his own value.
-        value: r.add.value == null || dropped == null ? null : r.add.value - dropped,
+        value: r.add.value == null || dropped == null ? null : r.drop ? r.add.value - dropped : shownValue(league.format, r.add.value),
       };
     });
-  }, [picks, prep, base.started, league, oppMoments, win.dates, ahead]);
+  }, [picks, prep, base.started, base.expectedCats, t.points, league, oppMoments, win.dates, ahead]);
 
   const q = foldName(query.trim());
   const byWin = rows
@@ -210,7 +215,7 @@ export default function StreamersView({
             <tr>
               <th className="fs-name">Free agent</th>
               {win.dates.map((d) => {
-                const n = open(d);
+                const n = oneGame ? 0 : open(d);
                 const on = days.includes(d);
                 return (
                   <th key={d} className="fs-day">
@@ -218,18 +223,25 @@ export default function StreamersView({
                       type="button"
                       className={`fs-dayb${on ? " on" : ""}${n > 0 ? " has-open" : ""}`}
                       aria-pressed={on}
-                      title={`${n} open lineup spot${n === 1 ? "" : "s"} for you on ${dayLabel(d)}. Tap to show only players with a game that day.`}
+                      title={`${oneGame ? "" : `${n} open lineup spot${n === 1 ? "" : "s"} for you on ${dayLabel(d)}. `}Tap to show only players with a game that day.`}
                       onClick={() => toggleDay(d)}
                     >
                       <span>{dayLabel(d).split(" ")[0]}</span>
-                      <span className="fs-open">{n > 0 ? `${n} open` : "full"}</span>
+                      {!oneGame && <span className="fs-open">{n > 0 ? `${n} open` : "full"}</span>}
                     </button>
                   </th>
                 );
               })}
-              {head("starts", "Starts", "Games he adds to your lineup, after the drop and anyone he pushes to the bench")}
+              {t.points && <th className="num" title="Fantasy points a game"><span className="th-sort">FP/G</span></th>}
+              {t.points
+                ? head("starts", "Points", "Points he adds to your projected week, after the drop")
+                : head("starts", "Starts", "Games he adds to your lineup, after the drop and anyone he pushes to the bench")}
               {head("win", "Win", `Change in your chance of winning this matchup, in points (now ${(baseWin * 100).toFixed(1)}%)`)}
-              {head("value", "Δ Value", "His Value minus the dropped player's, over the weeks ahead")}
+              {head(
+                "value",
+                `Δ ${valueLabel(league.format)}`,
+                t.points ? "His fantasy points a game minus the dropped player's" : "His Value minus the dropped player's, over the weeks ahead"
+              )}
               {odds.has && head("playoff", "Δ Playoff", "Change in your chance of making the playoffs, in points, with him on your roster instead of the dropped player")}
               <th className="fs-drop">Drops</th>
               <th />
@@ -243,18 +255,19 @@ export default function StreamersView({
                 </td>
                 {win.dates.map((d) => {
                   const opp = win.teams[r.team]?.[d];
-                  const cls = !opp ? "fs-none" : r.starts.has(d) ? "fs-start" : "fs-sit";
+                  const cls = !opp ? "fs-none" : r.starts.has(d) ? "fs-start" : oneGame ? "" : "fs-sit";
                   return (
                     <td
                       key={d}
                       className={`fs-cell ${cls}`}
-                      title={!opp ? "No game" : r.starts.has(d) ? `Starts for you vs ${opp}` : `Plays vs ${opp}, but your lineup is full`}
+                      title={!opp ? "No game" : r.starts.has(d) ? `Starts for you vs ${opp}` : oneGame ? `Plays vs ${opp}, but would not make your lineup` : `Plays vs ${opp}, but your lineup is full`}
                     >
                       {opp ?? ""}
                     </td>
                   );
                 })}
-                <Delta v={r.gained} dp={0} />
+                {t.points && <td className="num mono">{r.fpg.toFixed(1)}</td>}
+                <Delta v={r.gained} dp={t.points ? t.dp : 0} />
                 <Delta v={(r.win - baseWin) * 100} />
                 <Delta v={r.value} />
                 {odds.has && <Delta v={odds.get(r.key)} wait="…" />}
@@ -292,6 +305,8 @@ export default function StreamersView({
     </>
   );
 }
+
+const round1 = (v: number) => Math.round(v * 10) / 10 || 0;
 
 /** A change, signed and colored by what it reads as once rounded. */
 function Delta({ v, dp = 1, wait = "–" }: { v: number | null; dp?: number; wait?: string }) {

@@ -19,7 +19,11 @@ import LiveBadge from "./LiveBadge";
 import WinProbabilityGauge from "./WinProbabilityGauge";
 import WinProbChart from "./WinProbChart";
 import CategoryAnalysis from "./CategoryAnalysis";
-import ScoreDistribution from "./ScoreDistribution";
+import ScoreDistribution, { MarginDistribution } from "./ScoreDistribution";
+import { LockTable, PlayerProjections } from "./PointsWeek";
+import { words } from "@/lib/format";
+import { pointsIndex } from "@/lib/probability";
+import { boardScore } from "./BoxScoreSheet";
 import RecLine from "./RecLine";
 
 interface Props {
@@ -107,6 +111,11 @@ export default function MatchupView({
     { k: 0, p: -1 }
   );
   const nCats = league.categories.length;
+  const t = words(league);
+  const total = pointsIndex(league);
+  const oneGame = !!league.format?.oneGame;
+  // Four figures read better whole; a one-game score keeps its half points.
+  const big = (v: number) => (oneGame ? v.toFixed(1) : Math.round(v).toLocaleString("en-US"));
 
   if (!hasGamesLeft) {
     // No games remain: probability would be theatre. Show the finished result instead —
@@ -138,29 +147,51 @@ export default function MatchupView({
       )}
 
       <div className="metrics">
-        <Metric
-          label="Expected cats"
-          value={outcome.expectedCats.toFixed(1)}
-          delta={`${(outcome.expectedCats - nCats / 2).toFixed(1)} vs even`}
-          good={outcome.expectedCats >= nCats / 2}
-        />
-        <Metric label="Most likely" value={`${mostLikely.k}-${nCats - mostLikely.k}`} />
-        <PairMetric label="Games left" you={formatGames(yourGames)} opp={formatGames(oppGames)} />
-        <PairMetric label="xGames" you={yourX.toFixed(1)} opp={oppX.toFixed(1)} />
+        {t.points ? (
+          <>
+            <PairMetric label={t.expected} you={big(youMoments.mu[total])} opp={big(oppMoments.mu[total])} />
+            <PairMetric label="Points so far" you={big(live.you[total])} opp={big(live.opp[total])} />
+          </>
+        ) : (
+          <>
+            <Metric
+              label="Expected cats"
+              value={outcome.expectedCats.toFixed(1)}
+              delta={`${(outcome.expectedCats - nCats / 2).toFixed(1)} vs even`}
+              good={outcome.expectedCats >= nCats / 2}
+            />
+            <Metric label="Most likely" value={`${mostLikely.k}-${nCats - mostLikely.k}`} />
+          </>
+        )}
+        {oneGame ? (
+          <PairMetric label="Starters to lock" you={String(yourGames)} opp={String(oppGames)} />
+        ) : (
+          <>
+            <PairMetric label="Games left" you={formatGames(yourGames)} opp={formatGames(oppGames)} />
+            <PairMetric label="xGames" you={yourX.toFixed(1)} opp={oppX.toFixed(1)} />
+          </>
+        )}
       </div>
 
       {/* Three across: now (gauge), how it could end (distribution), how it got here
           (the week's chart). Stacks on narrower screens. */}
-      <div className={preview ? "three-up two-up" : "three-up"}>
+      <div className={preview || league.format ? "three-up two-up" : "three-up"}>
         <div>
           <h2>Win probability</h2>
           <WinProbabilityGauge percent={outcome.win * 100} />
         </div>
         <div>
           <h2>Score distribution</h2>
-          <ScoreDistribution distribution={outcome.distribution} total={nCats} />
+          {t.points ? (
+            <MarginDistribution
+              mean={youMoments.mu[total] - oppMoments.mu[total]}
+              sd={Math.sqrt(youMoments.var[total] + oppMoments.var[total])}
+            />
+          ) : (
+            <ScoreDistribution distribution={outcome.distribution} total={nCats} />
+          )}
         </div>
-        {!preview && (
+        {!preview && !league.format && (
           <div>
             <h2>This week</h2>
             <WinProbChart
@@ -173,6 +204,17 @@ export default function MatchupView({
         )}
       </div>
 
+      {t.points ? (
+        <>
+          <h2 id="projections">{oneGame ? "Who to start and lock" : "Projected points by player"}</h2>
+          {oneGame ? (
+            <LockTable league={league} players={you.players} />
+          ) : (
+            <PlayerProjections league={league} you={you.players} opp={opp.players} youName={youName} oppName={oppName} />
+          )}
+        </>
+      ) : (
+      <>
       <h2>Category analysis</h2>
       <CategoryFocus categories={league.categories} probs={outcome.categoryProbs} />
       <CategoryAnalysis categories={league.categories} probs={outcome.categoryProbs} />
@@ -192,6 +234,8 @@ export default function MatchupView({
         oppVar={oppMoments.var}
         oppWk={oppMoments.wk}
       />
+      </>
+      )}
     </>
   );
 }
@@ -233,7 +277,8 @@ function Recap({
 
   const won = rec.win > rec.loss;
   const tied = rec.win === rec.loss;
-  const margin = rec.win - rec.loss;
+  const pts = league.format?.kind === "points" ? boardScore(league, youVec, oppVec) : null;
+  const margin = pts ? Number((pts.you - pts.opp).toFixed(1)) : rec.win - rec.loss;
 
   // The two facts the strip below cannot be read for at a glance: the category you took
   // by the widest relative margin, and the one that came closest to flipping the result.
@@ -256,13 +301,15 @@ function Recap({
           label="Result"
           value={tied ? "Tied" : won ? "Won" : "Lost"}
           tone={tied ? undefined : won}
-          delta={`${rec.win}-${rec.loss}-${rec.tie}`}
+          delta={pts ? `${pts.you}-${pts.opp}` : `${rec.win}-${rec.loss}-${rec.tie}`}
         />
         <Metric
           label="Margin"
           value={`${margin > 0 ? "+" : ""}${margin}`}
-          delta={`of ${league.categories.length} categories`}
+          delta={pts ? undefined : `of ${league.categories.length} categories`}
         />
+        {!pts && (
+        <>
         <Metric
           label="Biggest edge"
           value={best ? best.cat : "—"}
@@ -275,6 +322,8 @@ function Recap({
           delta={closest ? closest.marginStr : undefined}
           good={closest ? closest.margin > 0 : undefined}
         />
+        </>
+        )}
       </div>
 
       {forecast && (
@@ -287,12 +336,12 @@ function Recap({
         />
       )}
 
-      <h2>Final totals</h2>
-      <div className="table-scroll">
+      {!pts && <h2>Final totals</h2>}
+      {!pts && <div className="table-scroll">
         <table className="sheet">
           <thead>
             <tr>
-              <th>Category</th>
+              <th>{words(league).cat}</th>
               <th className="num">{youAbbrev || youName}</th>
               <th className="num">{oppAbbrev || oppName}</th>
               <th className="num">Margin</th>
@@ -323,7 +372,7 @@ function Recap({
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </>
   );
 }

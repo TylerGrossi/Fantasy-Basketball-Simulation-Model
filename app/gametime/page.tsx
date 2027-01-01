@@ -1,7 +1,7 @@
 import GameDayView from "@/components/GameDayView";
 import LiveSeed from "@/components/LiveSeed";
 import Scoreboard from "@/components/Scoreboard";
-import { liveSeed } from "@/lib/liveMatchup";
+import { seedFor } from "@/lib/liveFormat";
 import { periodLabel } from "@/lib/league";
 import { loadBoxScores, loadLeague, myTeam, resolveMatchup, trimLeague } from "@/lib/loadLeague";
 
@@ -76,7 +76,7 @@ export default async function Page({
   const gp = (id: number) => lines(id).reduce((a, l) => a + (l.gp || 0), 0);
 
   // First paint already live (LiveSeed) — see app/scoreboard/page.tsx.
-  const seed = demo ? null : await liveSeed(league.period, me.id);
+  const seed = demo ? null : await seedFor(league, league.period, me.id);
 
   return (
     <LiveSeed period={league.period} teamId={me.id} data={seed}>

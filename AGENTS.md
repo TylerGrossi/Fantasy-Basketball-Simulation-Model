@@ -257,6 +257,45 @@ called, kept only until the TS engine has run a season.
   engine's requirements).
 - Not unified: lib/seasonSim.ts (the draft-night season sim, a frozen preseason model).
 
+### League formats (2026-12-28)
+
+Settings can switch the whole site to another scoring format: a preset, one typed in, an ESPN
+league's settings, or a Sleeper NBA league (its own teams and matchups). The pick is the
+`fbb_format` cookie. **No cookie = the owner's league, on the code path it always had:
+`league.format` is undefined and every page prints what it printed before.** Keep it that way: any
+format branch must be `if (league.format)`.
+
+- `lib/format.ts` is the one place for presets, weights, wording (`words()`) and which pages a
+  format hides (`hiddenPages()`). Never write "cats" on a page without `words()`.
+- A points league adds one stat, `FPTS`, to the end of every stat vector. It moves through the
+  same means and variances as PTS; only `matchupOutcome` treats it as the whole result. There,
+  `expectedCats` holds projected points.
+- `lib/formatLeague.ts` rebuilds the export for a format (values, standings, luck, power, odds)
+  from the same weekly totals. `lib/sleeper.ts` builds the same shape from Sleeper's API.
+- One-game weeks (Sleeper Lock-In) are `lib/oneGame.ts`: a player is worth his best use of the
+  games left, and a game is locked when it beats what waiting is worth.
+  Streamers and the Week Planner keep their grids there, but seat the week once
+  (`seatWeek` in `lib/planner.ts`) and count points gained instead of starts.
+- **Pages are built per format, not relabelled** (owner, 2026-12-28: "a points league does not care
+  about categories"). A points league shows fantasy points: no category tables, shading or z-scores.
+  `value` stays points above replacement inside; print it with `shownValue()` / `valueText()`. The
+  points pages are `PointsRecap`, `PointsWeek`, `PointsScoring`, `SeasonPoints`, `GameSpread`; roto is
+  `lib/roto.ts` and `RotoRankings`. Other category formats show only the categories they score.
+- **Dynasty trades** (`lib/dynasty.ts`, Sleeper dynasty leagues only). The Trade page shows two effects:
+  this season (the starting lineup's points) and long term (next season on, best player = 1,000).
+  A player is worth his points above the league's last starter, over the next 6 seasons, each
+  counting 75% of the one before. Ages are ESPN's (`build_data.py`), else Sleeper's. `AGING` was measured on
+  the pool's own history: +10% a year at 20, flat at 26-27, -6% at 32, -10% at 36. Picks are worth the last three
+  rookie classes by slot; 2027 slots lean 70% on roster strength, 2028 35%, 2029 on the average.
+  Against RotoWire's October 2026 top 150 (a general ranking) the order agrees at 0.79 with this season counted.
+- FPTS's `weekUncertainty` in `lib/formatLeague.ts` is set from finished weeks against the logged
+  pre-week forecasts. Measure again before changing it.
+- Sleeper's `game_mode` numbers are not documented. `oneGameWeeks()` in `lib/sleeper.ts` goes by the
+  finished weeks' scores first and `game_mode` only when there are none.
+- `/api/live` and `/api/gameday` are cached by URL, so the format goes in the URL as `fmt`.
+- `npm run check:formats` rebuilds the owner's league from scratch and must match the export.
+  Run it after touching any of these files, `probability.ts`, `percentiles.ts` or `seasonOdds.ts`.
+
 ### Traps already hit here — don't repeat them
 
 - **Never guess ESPN stat ids.** A wrong id does not error, it reads as a column of
@@ -529,7 +568,8 @@ rows (day + drop selects, starts and win before -> after, Add to plan). Both rea
 `lib/usePlanPrep.ts`, so every number comes from `evaluatePlan`; try-outs are shared in
 memory by `lib/tryouts.ts`. The rework dropped the planner's tiles and the owner asked for the
 original four back (2027-01-01): Started games, Expected cats, Win chance, Moves, each against
-making no moves. Streamers still has none.
+making no moves. Labels follow the format through `words()`: projected points in a points league,
+"Games to pick from" in a one-game week. Streamers still has none.
 **Δ Value / Δ Playoff (owner, 2027-01-01)** are for the row's own drop: the pickup's `value`
 less the drop's for the WEEKS AHEAD (the season engine's `inputs`, `ahead` in
 `StreamersView`: this week's row of a player who is OUT is cut down, and passed Jalen Johnson
@@ -538,6 +578,8 @@ not Player Value's season-only scale; an open spot counts as 0), and the season 
 (`lib/useMoveOdds.ts`: starts when the table is near the screen, the rows showing first, one
 ~20 ms run per task; hidden in the playoffs). Numeric headers: `.th-sort` carries the cells'
 right padding and the caret goes BEFORE the label, so a label ends where its numbers end.
+In a points league Δ Value reads Δ FP/G (an open spot counts the pickup's full FP/G). Δ Playoff also
+hides where every team makes the playoffs.
 
 **Bench** (`lib/bench.ts`) reuses the same subtraction: play-all vs bench-all, plus a
 per-player "what if they sat" column the Streamlit version never had (it only did the
@@ -679,10 +721,11 @@ The Python export can be exercised without touching `public/data/`:
 ## Configuration — creds stay in code, not the UI
 
 ESPN connection details (`ESPN_LEAGUE_ID`, `ESPN_S2`, `ESPN_SWID`,
-`ESPN_SEASON_YEAR`, `DEFAULT_TEAM_NAME`, `DEFAULT_TEAM_ID`) live in
+`ESPN_SEASON_YEAR`) live in
 [config.py](engine/config.py). **Do not add them back as UI inputs.** *Which team* is chosen
 on the **Settings** page and *which week* in the **This Week** left rail — never the
-creds. `DEFAULT_TEAM_NAME` is currently `"VJ Maxx"` (the league champion). Team names
+creds. With no team chosen the site opens on `DEFAULT_MANAGER`'s team (lib/defaultTeam.ts,
+the ESPN owner's name, so renaming the team can't break it). Team names
 come from the API and are resolved to an id with `data.resolve_team_id`.
 
 **Will They Play (owner, 2026-11-03)** - `/will-they-play` under Tools: each player's chance of
@@ -834,7 +877,7 @@ pages still turn it on and off with the month.
 ## 2026-27 SWITCH (2026-10-19) — read this first
 
 The app now runs on the **2026-27 league** ("Connell 2026-2027 Fantasy", id 1330923505,
-8 teams, owner = "Team Grossi", team 8). 2025-26 ("RIP THIBS", VJ Maxx) is HISTORY:
+8 teams, owner = Tyler Grossi, team 8). 2025-26 ("RIP THIBS", VJ Maxx) is HISTORY:
 `career.json` (History pages) and `public/data/archive/league-2026.json` +
 `archive/boxscores-2026.json` (its last full export). Things that changed:
 

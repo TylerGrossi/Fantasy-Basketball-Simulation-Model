@@ -17,6 +17,7 @@ export default function LiveBoxScores({
   teamId,
   live = true,
   stats,
+  columns,
   youName,
   oppName,
   snapshotYou,
@@ -28,6 +29,8 @@ export default function LiveBoxScores({
   teamId: number;
   live?: boolean;
   stats: string[];
+  /** Another format's columns (lib/format.ts boxColumns). */
+  columns?: string[];
   youName: string;
   oppName: string;
   /** The scoreboard's snapshot vectors — only used to key the shared poller's first paint. */
@@ -51,8 +54,8 @@ export default function LiveBoxScores({
   }
   return (
     <>
-      <PlayerBoxTable title={`${youName} box score`} stats={stats} lines={mine} />
-      <PlayerBoxTable title={`${oppName} box score`} stats={stats} lines={theirs} />
+      <PlayerBoxTable title={`${youName} box score`} stats={stats} lines={mine} columns={columns} />
+      <PlayerBoxTable title={`${oppName} box score`} stats={stats} lines={theirs} columns={columns} />
     </>
   );
 }

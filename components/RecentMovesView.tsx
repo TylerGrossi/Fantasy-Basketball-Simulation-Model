@@ -48,6 +48,8 @@ function badgeClass(action: string) {
 export type { MoveRow } from "@/lib/moves";
 
 const signed = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
+/** A row's value: signed, or plain fantasy points a game. */
+const rowValue = (r: MoveRow) => (r.value == null ? "" : r.points ? r.value.toFixed(1) : signed(r.value));
 const tone = (v: number) => (v > 0.05 ? "var(--good)" : v < -0.05 ? "var(--bad)" : "var(--ink-3)");
 
 /** "Oct 27, 4:44 PM" — the same stamp the Log table uses. */
@@ -331,7 +333,7 @@ export default function RecentMovesView({
         {view === "pairs" ? (
           <div className="rm-table-wrap">
             <SortableTable
-              cols={PAIR_COLS}
+              cols={oddsInput ? PAIR_COLS : PAIR_COLS.filter((c) => c.key !== "dPlayoff" && c.key !== "dChamp")}
               defaultKey="date"
               className="rm-pairs"
               scrollClassName="rm-scroll"
@@ -346,7 +348,7 @@ export default function RecentMovesView({
                             <FitText full={r.player} short={shortName(r.player)} />
                           </PlayerLink>
                           {r.value != null && (
-                            <span className="rm-pl-v mono">{signed(r.value)}</span>
+                            <span className="rm-pl-v mono">{rowValue(r)}</span>
                           )}
                         </span>
                       ))}
@@ -401,7 +403,7 @@ export default function RecentMovesView({
                 <th>Team</th>
                 <th>Move</th>
                 <th>Player</th>
-                <th className="num">Value</th>
+                <th className="num">{rows[0]?.points ? "FP/G" : "Value"}</th>
               </tr>
             </thead>
             <tbody>
@@ -428,7 +430,7 @@ export default function RecentMovesView({
                   <td className="num">
                     {r.value == null
                       ? "—"
-                      : `${r.value >= 0 ? "+" : ""}${r.value.toFixed(1)}`}
+                      : rowValue(r)}
                   </td>
                 </tr>
               ))}
@@ -485,7 +487,7 @@ function MoveCard({ g }: { g: MoveGroup }) {
               {row.position && <span className="rm-pos"> {row.position}</span>}
             </span>
             <span className="rm-val">
-              {row.value == null ? "" : `${row.value >= 0 ? "+" : ""}${row.value.toFixed(1)}`}
+              {rowValue(row)}
             </span>
           </div>
         ))}

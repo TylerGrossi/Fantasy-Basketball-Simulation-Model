@@ -76,7 +76,7 @@ or stop committing `league.json`; require a secret on `/api/agent` and `/api/syn
 |---|---|---|
 | **ESPN** | No | Every third-party ESPN tool reverse-engineers it. Private leagues require users to paste `espn_s2` / `SWID`, which are effectively login credentials. Storing them makes you responsible for securing them and may break ESPN's account terms. |
 | **Yahoo** | Yes (OAuth) | Cleanest route. Requires OAuth for user data, bans reverse-engineering, requires reasonable security. The fantasy-specific terms page returned a 404 on 2026-11-09; read current terms before building, especially on commercial use. General API terms: https://legal.yahoo.com/us/en/yahoo/terms/product-atos/apiforydn/index.html |
-| **Sleeper** | Yes (read-only, no auth) | Free for **non-commercial** use; commercial use needs a license (api@sleeper.app). Stay under 1,000 calls/min or risk an IP block. **Docs said only `"nfl"` is supported** as of 2026-11-09, so no basketball. https://docs.sleeper.com/ |
+| **Sleeper** | Yes (read-only, no auth) | Free for **non-commercial** use; commercial use needs a license (api@sleeper.app). Stay under 1,000 calls/min or risk an IP block. Docs only mention `"nfl"`, but NBA leagues load (checked 2026-12-28; `lib/sleeper.ts`). https://docs.sleeper.com/ |
 | **Fantrax, CBS, others** | None, or very limited | Scraping again, or a partnership. |
 
 **NBA data for a commercial site** (schedule, game logs, bios) would need a licensed provider:

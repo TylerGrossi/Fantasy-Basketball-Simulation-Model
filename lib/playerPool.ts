@@ -52,8 +52,32 @@ export function thisSeasonOnly(p: PoolPlayer): PoolPlayer {
     ftPct: rate("FTM", "FTA"),
     tpPct: rate("3PM", "3PA"),
     statSource: "current",
-  };
+    ...(w.FPTS != null && fptsOf(p) != null ? { FPTS: n("FPTS"), value: p.value + n("FPTS") - fptsOf(p)! } : {}),
+  } as PoolPlayer;
 }
+
+/**
+ * A points league's pool rows carry fantasy points a game (lib/formatLeague.ts); then the
+ * pages print those, not the value above replacement the engines rank on. The two differ
+ * by the same constant for every player and window.
+ */
+type ValueCol = "value" | "recent" | "recent15";
+const fptsOf = (p: PoolPlayer): number | undefined => (p as unknown as { FPTS?: number }).FPTS;
+export const poolPoints = (pool: PoolPlayer[]): boolean => pool.length > 0 && fptsOf(pool[0]) != null;
+export const shownPool = (p: PoolPlayer, col: ValueCol = "value"): number => {
+  const f = fptsOf(p);
+  return f == null ? (p[col] ?? 0) : (p[col] ?? 0) + f - p.value;
+};
+export const shownPoolText = (p: PoolPlayer, col: ValueCol = "value"): string => {
+  const v = shownPool(p, col);
+  return fptsOf(p) != null ? v.toFixed(1) : `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
+};
+/** A roster's total: summed value, or the best lineup's fantasy points a game. */
+export const rosterStrength = (players: PoolPlayer[], layout: string[], col: ValueCol = "value"): number =>
+  poolPoints(players)
+    ? bestLineup(players.filter((p) => p.lineupSlot !== "IR").map((p) => ({ ...p, value: p[col] ?? 0, shown: shownPool(p, col) })), layout)
+        .reduce((a, p) => a + ((p as unknown as { shown: number } | null)?.shown ?? 0), 0)
+    : players.reduce((a, p) => a + (p[col] ?? 0), 0);
 
 /** Statuses that mean UNAVAILABLE, not just a game-time decision (config.INJURED_STATUSES). */
 const INJURED = new Set(["OUT", "INJURY_RESERVE", "SSPD"]);
@@ -335,6 +359,8 @@ export function teamAgg(players: PoolPlayer[]): Agg {
   for (const k of AGG_KEYS) {
     out[k] = players.reduce((a, p) => a + Number(p[k as keyof PoolPlayer] ?? 0), 0);
   }
+  // On the pool in a points league only (lib/formatLeague.ts).
+  out.FPTS = players.reduce((a, p) => a + Number((p as unknown as Record<string, number>).FPTS ?? 0), 0);
   return out;
 }
 

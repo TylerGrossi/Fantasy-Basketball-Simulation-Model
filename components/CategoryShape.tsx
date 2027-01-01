@@ -1,5 +1,6 @@
 "use client";
 
+import { useFormat } from "@/lib/formatContext";
 import { useMemo } from "react";
 import type { PoolPlayer } from "@/lib/league";
 import { CAT_AXES, percentileRows, type CatAxis, type StatKey } from "@/lib/percentiles";
@@ -77,8 +78,9 @@ export default function CategoryShape({
    * breaking the outline — the shape then honestly shows a player who gives you nothing
    * there, which is what a zero-attempt shooter does.
    */
+  const format = useFormat();
   const z = useMemo(() => {
-    const rows = percentileRows(pool, player, "Regular", inBlend);
+    const rows = percentileRows(pool, player, "Regular", inBlend, format);
     // Qualified standings only — the shape is a claim about who he is, not a sketch.
     const by = new Map(
       rows.map((r) => [r.spec.key as StatKey, r.qualified ? r.percentile : null])
@@ -86,7 +88,7 @@ export default function CategoryShape({
     return Object.fromEntries(
       CAT_AXES.map((c) => [c, by.get(c as StatKey) ?? 0])
     ) as Record<CatAxis, number>;
-  }, [player, pool, inBlend]);
+  }, [player, pool, inBlend, format]);
 
   const pts = CAT_AXES.map((c, i) => point(i, z[c]));
   const poly = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");

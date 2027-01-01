@@ -46,8 +46,12 @@ export function useMoveOdds(opts: {
   ready: boolean;
 }): { has: boolean; done: boolean; get: (key: string) => number | null } {
   const { league, season, teamId, oppId, you: mine, opp: theirs, moves, near, ready } = opts;
-  // Once the regular season is over the chance is 0 or 100 whatever you do.
-  const has = !!season && season.inputs.currentWeek <= season.inputs.regularSeasonWeeks;
+  // Once the regular season is over the chance is 0 or 100 whatever you do, and a league
+  // that sends every team to the playoffs has nothing to change.
+  const has =
+    !!season &&
+    season.inputs.currentWeek <= season.inputs.regularSeasonWeeks &&
+    season.inputs.playoffTeams < season.inputs.teams.length;
   const any = moves.length > 0;
   const [seen, setSeen] = useState(false);
   const [deltas, setDeltas] = useState<Map<string, number>>(new Map());

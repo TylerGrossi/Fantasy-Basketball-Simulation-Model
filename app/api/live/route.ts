@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { liveMatchup } from "@/lib/liveMatchup";
+import { formatLiveBody } from "@/lib/liveFormat";
+import { loadFormat } from "@/lib/loadLeague";
+import { parseChoice } from "@/lib/format";
 
 /**
  * The LIVE half of the two-tier data split: current banked category totals for one
@@ -24,7 +27,14 @@ export async function GET(request: Request) {
     );
   }
 
-  const { status, body } = await liveMatchup(period, teamId);
+  const live = await liveMatchup(period, teamId);
+  const { status } = live;
+  // A picked scoring format (Settings) rides in the URL, because this response is cached by it.
+  const choice = parseChoice(encodeURIComponent(url.searchParams.get("fmt") ?? ""));
+  const body =
+    status === 200 && (choice.type === "preset" || choice.type === "manual")
+      ? formatLiveBody(await loadFormat(choice), live.body)
+      : live.body;
   return NextResponse.json(body, {
     status,
     // Small shared cache window: repeated loads within a minute reuse the response,
