@@ -103,6 +103,11 @@ claude mcp add --transport http fbbsim https://fbbsim.vercel.app/api/mcp
 - Check one tool in a browser: `/api/mcp?tool=get_matchup&args={"league":"espn-points"}`.
 - Code: `app/api/mcp/route.ts`, `lib/mcp/` (server, tools, league context).
 
+## Owner key
+
+Set `OWNER_KEY` (any long random text) in Vercel's environment variables and redeploy, then open
+`/owner` once on each device. Only those devices see the History pages.
+
 ## Configuration
 
 ESPN credentials and the default team live in [config.py](engine/config.py) - not in the UI:

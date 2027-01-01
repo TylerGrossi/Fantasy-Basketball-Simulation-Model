@@ -17,6 +17,7 @@ import {
 } from "@/lib/nav";
 import { hiddenPages, parseChoice } from "@/lib/format";
 import { formatCookie } from "@/lib/formatClient";
+import { OWNER_PAGES, ownerHint } from "@/lib/ownerCookie";
 import { ChevronIcon, ChevronLeftIcon, SECTION_ICONS, SettingsIcon } from "./Icons";
 
 /**
@@ -51,14 +52,16 @@ export default function Nav({ seasonOver = false }: { seasonOver?: boolean }) {
   const period = useSearchParams().get("period");
   // Pages the picked league format has nothing to say on (lib/format.ts). Read here, after
   // mount, because reading the cookie in the layout would stop every page prerendering.
-  const [hidden, setHidden] = useState<string[]>([]);
+  // The owner's pages start hidden, so a visitor never sees them flash by.
+  const [hidden, setHidden] = useState<string[]>(OWNER_PAGES);
   useEffect(() => {
     const choice = parseChoice(encodeURIComponent(formatCookie()));
-    setHidden(
-      choice.type === "home"
+    setHidden([
+      ...(ownerHint() ? [] : OWNER_PAGES),
+      ...(choice.type === "home"
         ? []
-        : hiddenPages(choice.type === "sleeper" ? { id: "", name: "", kind: "points", platform: "sleeper", oneGame: true } : choice.format)
-    );
+        : hiddenPages(choice.type === "sleeper" ? { id: "", name: "", kind: "points", platform: "sleeper", oneGame: true } : choice.format)),
+    ]);
   }, [pathname]);
   const { flat, sections } = navFor(seasonOver, hidden);
   const section = sectionFor(pathname);

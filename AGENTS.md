@@ -466,6 +466,16 @@ superstar — is carried over verbatim.
   **elements**. Do not swap in a markdown-to-HTML library: model output is untrusted, and
   `dangerouslySetInnerHTML` would make every reply an injection surface.
 
+### Owner only (`lib/owner.ts`, `/owner`)
+
+The site is for anyone, so what is the owner's alone sits behind one key (owner, 2027-01-01: "My history
+shouldn't be on the site for other people"). `OWNER_KEY` is a Vercel environment variable; typing it on
+`/owner` gives that device a year-long httpOnly cookie derived from it (`isOwner()`). No `OWNER_KEY`, no
+owner: private pages stay closed. Covered: the five `/history` pages, their menu entries
+(`OWNER_PAGES`) and who owned a player in past seasons. `/data/*` redirects home except
+`draft-outlooks.json`, because files in `public/` are otherwise downloadable. A new file the browser
+fetches from `/data/` must be added to that exception in `next.config.mjs`.
+
 ### The MCP server (`/api/mcp`, `lib/mcp/`)
 
 A read-only MCP server for Claude (owner, 2026-12-28: "its own mcp that I can use in claude", separate

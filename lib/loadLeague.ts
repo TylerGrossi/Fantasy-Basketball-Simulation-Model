@@ -15,6 +15,7 @@ import { countedScores, buildSleeperLeague, sleeperWeights } from "./sleeper";
 import { fetchSleeper } from "./sleeperFetch";
 import { todaysGameLeft } from "./liveMatchup";
 import { etDate } from "./dates";
+import { isOwner } from "./owner";
 
 /**
  * Parsed data files, kept for the life of the server process.
@@ -440,6 +441,8 @@ export async function loadArchivedPools(current: number): Promise<ArchivedPool[]
     .sort((a, b) => b - a);
 
   const picked = await pickedLeague();
+  // Who owned a player back then is the owner's league history; the numbers are anyone's.
+  const mine = await isOwner();
   const out: ArchivedPool[] = [];
   for (const season of seasons) {
     try {
@@ -447,6 +450,7 @@ export async function loadArchivedPools(current: number): Promise<ArchivedPool[]
       const pool = (raw.seasonData?.playerPool ?? []).map((p) => {
         const slim: Record<string, unknown> = {};
         for (const k of ARCHIVE_KEYS) if (k in p) slim[k] = p[k as keyof PoolPlayer];
+        if (!mine && slim.owner !== "FA") slim.owner = "";
         return slim as unknown as PoolPlayer;
       });
       if (pool.length) out.push({ season, pool: picked ? revalue(picked, pool).pool : pool });
