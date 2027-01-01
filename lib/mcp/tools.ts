@@ -301,7 +301,11 @@ async function getStreamers(a: Args) {
     hasOpenSpot: openSpot,
     untouchables: keep,
     daily: { dates: w.win.dates, teams: w.win.teams, slots: w.win.slots, rule: w.rule },
-    horizon: { weeks: Math.max(0, (l.regularSeasonWeeks ?? 0) - l.period), gamesPerWeek: pack ? gamesPerWeek(pack.inputs) : 3.5 },
+    horizon: {
+      weeks: Math.max(0, (l.regularSeasonWeeks ?? 0) - l.period),
+      gamesPerWeek: pack ? gamesPerWeek(pack.inputs) : 3.5,
+      ahead: new Map(pack?.inputs.teams.find((x) => x.id === s.team.id)?.players.map((p) => [p.name, p]) ?? []),
+    },
     pick: mode,
   }).results;
   const base = evaluatePlan(w.prep, []);
