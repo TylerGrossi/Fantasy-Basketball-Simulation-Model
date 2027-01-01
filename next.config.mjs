@@ -62,7 +62,16 @@ const nextConfig = {
    * name, /api/gameday — nobody sees that URL.
    */
   async redirects() {
-    return [{ source: "/gameday", destination: "/gametime", permanent: true }];
+    return [
+      { source: "/gameday", destination: "/gametime", permanent: true },
+      /*
+       * The league's files live in public/ because the data job commits them there, which also
+       * made every one of them a download: /data/career.json was the whole league history,
+       * managers included (2027-01-01). Pages read them off the disk, so nothing needs the
+       * URLs but the draft board's blurbs. Redirects run before public files are served.
+       */
+      { source: "/data/:file((?!draft-outlooks\\.json$).*)", destination: "/", permanent: false },
+    ];
   },
 };
 export default nextConfig;

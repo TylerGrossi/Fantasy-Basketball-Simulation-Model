@@ -5,6 +5,8 @@ import { careerPlayers, careerTotals, headToHead, managerTable } from "@/lib/car
 import { allPlayStarted, firstWeekFinal, nameHasSeason } from "@/lib/league";
 import { loadCareer, loadLeague, myTeam } from "@/lib/loadLeague";
 import { INDEXED_SECTIONS, navFor, type SectionKey } from "@/lib/nav";
+import { isOwner } from "@/lib/owner";
+import { OWNER_PAGES } from "@/lib/ownerCookie";
 
 /**
  * A section's index — the screen Season / Tools / More open on a phone. (This Week had
@@ -40,7 +42,7 @@ export default async function Page({
 
   const league = await loadLeague();
   const me = await myTeam(league);
-  const { sections } = navFor(league.seasonOver, hiddenPages(league.format));
+  const { sections } = navFor(league.seasonOver, [...hiddenPages(league.format), ...((await isOwner()) ? [] : OWNER_PAGES)]);
   const s = sections.find((x) => x.key === key);
   if (!s) notFound();
 
@@ -156,7 +158,7 @@ function seasonStats(league: League, teamId: number): Stats {
  * never played" instead of "this has not been generated".
  */
 async function moreStats(): Promise<Stats> {
-  const career = await loadCareer();
+  const career = (await isOwner()) ? await loadCareer() : null;
   if (!career) return {};
   const totals = careerTotals(career);
   return {

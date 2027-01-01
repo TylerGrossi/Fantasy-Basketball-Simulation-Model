@@ -1,8 +1,13 @@
+import Link from "next/link";
 import { loadCareer } from "@/lib/loadLeague";
+import { isOwner } from "@/lib/owner";
 import type { CareerLog } from "@/lib/career";
 
 /**
- * The wrapper every /history page shares: title, blurb, and the one empty state.
+ * The wrapper every /history page shares: title, blurb, the lock, and the one empty state.
+ *
+ * PRIVATE (2027-01-01): past seasons and the managers in them are the owner's, so anyone else
+ * gets the locked page and none of the data (lib/owner.ts).
  *
  * Exists so the "no career.json yet" message is written ONCE. Five pages each rolling
  * their own would be five chances for the instructions to drift out of step with the
@@ -17,6 +22,16 @@ export default async function HistoryShell({
   intro?: React.ReactNode;
   children: (log: CareerLog) => React.ReactNode;
 }) {
+  if (!(await isOwner())) {
+    return (
+      <>
+        <h1>{title}</h1>
+        <p className="notice">
+          This page is private. <Link href="/owner">Unlock</Link>
+        </p>
+      </>
+    );
+  }
   const log = await loadCareer();
 
   if (!log?.seasons?.length) {

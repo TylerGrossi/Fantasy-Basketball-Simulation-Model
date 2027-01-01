@@ -2,6 +2,8 @@ import { hiddenPages, type LeagueFormat } from "@/lib/format";
 import Link from "next/link";
 import { loadLeague, myTeam } from "@/lib/loadLeague";
 import { nameHasSeason } from "@/lib/league";
+import { isOwner } from "@/lib/owner";
+import { OWNER_PAGES } from "@/lib/ownerCookie";
 import {
   BroadcastIcon,
   TrophyIcon,
@@ -225,7 +227,7 @@ export default async function Page() {
   // In season, Game Day leads the phone grid in League Home's slot (owner, 2026-10-21);
   // League Home is one tap away in the Season index. Offseason there are no games, so
   // the slot goes back to League Home.
-  const hidden = new Set(hiddenPages(league.format));
+  const hidden = new Set([...hiddenPages(league.format), ...((await isOwner()) ? [] : OWNER_PAGES)]);
   const say = (text: string) => inFormat(text, league.format);
   const tiles = (league.seasonOver
     ? TILES
