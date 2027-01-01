@@ -466,6 +466,17 @@ superstar — is carried over verbatim.
   **elements**. Do not swap in a markdown-to-HTML library: model output is untrusted, and
   `dangerouslySetInnerHTML` would make every reply an injection surface.
 
+### The MCP server (`/api/mcp`, `lib/mcp/`)
+
+A read-only MCP server for Claude (owner, 2026-12-28: "its own mcp that I can use in claude", separate
+from the Agent). Built like Puck Engine's: hand-written stateless JSON-RPC over POST, no SDK, public,
+120 tool calls an hour per hashed IP (Upstash when configured, else instance memory). The cookies the
+pages read become arguments: `league` takes the format cookie's codec (empty, a preset id, a Sleeper
+league id) and `team` a team name; with neither, the ESPN league and team id 8. `lib/mcp/context.ts`
+`weekOf` is lib/usePlanPrep.ts as plain functions (live seed -> projectedSides -> preparePlan), so a
+tool and its page run the same code. The Trade Simulator's verdict lives in components/TradeView.tsx,
+so `evaluate_trade` carries a port of it: change one, change the other.
+
 The **Tools** pages (Player Card, Player Value, Compare, Power Rankings, Playoff Odds,
 Trade Simulator) were re-matched to their Streamlit originals: Player Value is the ranked
 `.pv-list` card list (value bar, trend chip, expandable ESPN-style card) with the same six
