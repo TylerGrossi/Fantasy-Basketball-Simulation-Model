@@ -33,7 +33,8 @@ import PlayerLink from "./PlayerLink";
  * (lib/planner.ts).
  *
  * THIRD REWORK (owner, 2026-12-20: "I like the schedule, but I don't like the way we test
- * people"; no KPI tiles, no category table). The grid is the whole section. Testing a
+ * people"; no category table). The grid is the section, under the four KPI tiles it had
+ * before the rework (owner, 2027-01-01: put the original ones back). Testing a
  * player happens ON it, the way the schedule-grid tools do it (Hashtag Basketball's
  * streaming grid adds a player as a row to compare): "Try a player" (or Try on a Streamers
  * row) adds him as a dashed row under your roster, showing the nights he would start for
@@ -152,6 +153,12 @@ export default function WeekPlanner({
     [league, evaluation.moments, oppMoments]
   );
 
+  // "No moves" starts from the plan's own baseline, which takes IR players' games out.
+  const baseWin = useMemo(
+    () => matchupOutcome(league, prep.teamMoments, oppMoments).win,
+    [league, prep.teamMoments, oppMoments]
+  );
+
   // What each planned move adds on its own: the plan with and without it.
   const gainOf = useMemo(() => {
     const out = new Map<string, number | null>();
@@ -165,9 +172,12 @@ export default function WeekPlanner({
 
   // No weekly limit (Sleeper): as many as help.
   const noLimit = !acq && league.format?.weeklyAdds === null;
+  const weekly = league.format?.weeklyAdds;
   const movesLeft = acq ? Math.max(0, acq.max - acq.used) : noLimit ? NO_LIMIT : (league.format?.weeklyAdds ?? 7);
   const maxMoves = state.maxMoves ?? movesLeft;
   const planned = evaluation.applied.filter(isAdd).length;
+  // Only pickups count against the limit; activations are free.
+  const activations = evaluation.applied.length - planned;
 
   const [busy, setBusy] = useState(false);
   function optimize() {
@@ -344,6 +354,31 @@ export default function WeekPlanner({
 
   return (
     <div className="pl pl3">
+      <div className="metrics metrics-slim">
+        <Tile
+          label={oneGame ? "Games to pick from" : "Started games"}
+          value={String(evaluation.started)}
+          sub={vsNoMoves(evaluation.started - evaluation.baseStarted)}
+        />
+        <Tile
+          label={word.expected}
+          value={evaluation.expectedCats.toFixed(word.dp)}
+          sub={vsNoMoves(evaluation.expectedCats - evaluation.baseCats, word.dp)}
+        />
+        <Tile
+          label="Win chance"
+          value={winPctText(planWin)}
+          sub={vsNoMoves((planWin - baseWin) * 100, 1, word.points ? "%" : " pts")}
+        />
+        <Tile
+          label="Moves"
+          value={noLimit && maxMoves === NO_LIMIT ? String(planned) : `${planned} / ${maxMoves}`}
+          sub={`${acq ? `${acq.used} of ${acq.max} already used` : weekly ? `${weekly} a week allowed` : noLimit ? "no weekly limit" : "limit unknown"}${
+            activations ? ` · ${activations} activation${activations > 1 ? "s" : ""}` : ""
+          }`}
+        />
+      </div>
+
       {/* Build: Optimize, or try a player on the grid. */}
       <div className="pl3-bar">
         <button type="button" className="dg-btn on" onClick={optimize} disabled={busy}>
@@ -624,11 +659,17 @@ export default function WeekPlanner({
           </tfoot>}
         </table>
       </div>
-      <p className="pl3-foot">
-        {noLimit && maxMoves === NO_LIMIT ? `${planned} moves planned` : `${planned} of ${maxMoves} moves planned`}
-        {acq ? ` · ${acq.used} of ${acq.max} adds used` : ""} · win chance with plan {winPctText(planWin)}
-        {win.rosterLocked ? " · today is locked, moves count from tomorrow" : ""}
-      </p>
+      {win.rosterLocked && <p className="pl3-foot">Today is locked, moves count from tomorrow</p>}
+    </div>
+  );
+}
+
+function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
+  return (
+    <div className="metric">
+      <div className="eyebrow">{label}</div>
+      <div className="metric-value mono">{value}</div>
+      <div className="metric-delta mono">{sub}</div>
     </div>
   );
 }
@@ -681,6 +722,8 @@ function GridCell({
 }
 
 const MOVE_COLORS = 8;
+/** A tile's second line. Rounded first, so a hair under zero does not read as a loss. */
+const vsNoMoves = (v: number, dp = 0, unit = "") => `${signed(Number(v.toFixed(dp)), dp)}${unit} vs no moves`;
 const signed = (v: number, dp = 0) => `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(dp)}`;
 
 /**
