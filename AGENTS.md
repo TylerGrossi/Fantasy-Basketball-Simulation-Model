@@ -571,9 +571,10 @@ original four back (2027-01-01): Started games, Expected cats, Win chance, Moves
 making no moves. Labels follow the format through `words()`: projected points in a points league,
 "Games to pick from" in a one-game week. Streamers still has none.
 **Δ Value / Δ Playoff (owner, 2027-01-01)** are for the row's own drop: the pickup's `value`
-less the drop's for the weeks ahead (his season-engine value: an OUT player's line THIS week is
-cut down and read every pickup as an upgrade; not Player Value's season-only scale; an open spot
-counts as 0), and the season engine's change in your playoff chance in points
+less the drop's for the WEEKS AHEAD (the season engine's `inputs`, `ahead` in
+`StreamersView`: this week's row of a player who is OUT is cut down, and passed Jalen Johnson
+as a free drop; the safe-drop check, `lib/streamers.ts` `horizon.ahead`, reads the same lines;
+not Player Value's season-only scale; an open spot counts as 0), and the season engine's change in your playoff chance in points
 (`lib/useMoveOdds.ts`: starts when the table is near the screen, the rows showing first, one
 ~20 ms run per task; hidden in the playoffs). Numeric headers: `.th-sort` carries the cells'
 right padding and the caret goes BEFORE the label, so a label ends where its numbers end.

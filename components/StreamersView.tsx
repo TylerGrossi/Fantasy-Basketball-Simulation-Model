@@ -28,7 +28,8 @@ import PlayerLink from "./PlayerLink";
  *
  * Starts and Win come from the planner engine (lib/planner.ts evaluatePlan), so a row here
  * and the same try-out on the planner always agree. Δ Value and Δ Playoff (owner,
- * 2027-01-01) look past this week: the pickup's Value less the drop's for the weeks ahead, and the season engine's change in your playoff chance (lib/useMoveOdds.ts).
+ * 2027-01-01) look past this week: the pickup's Value less the drop's for the weeks ahead,
+ * and the season engine's change in your playoff chance (lib/useMoveOdds.ts).
  * analyzeStreamers only picks each pickup's drop.
  */
 
@@ -84,6 +85,13 @@ export default function StreamersView({
     return x ? Math.max(0, win.slots - x.started) : 0;
   };
 
+  // Your roster for the weeks ahead (the season engine's lines and values). This week's row
+  // of a player who is OUT is cut down, which made him look worth dropping.
+  const ahead = useMemo(
+    () => new Map(season?.inputs.teams.find((x) => x.id === teamId)?.players.map((p) => [p.name, p]) ?? []),
+    [season, teamId]
+  );
+
   // Each pickup's drop: the most this week, among drops that cost nothing over the season
   // when "Keep my season safe" is on (lib/streamers.ts pick).
   const picks = useMemo(() => {
@@ -96,18 +104,11 @@ export default function StreamersView({
       horizon: {
         weeks: Math.max(0, (league.regularSeasonWeeks ?? 0) - league.period),
         gamesPerWeek: season ? gamesPerWeek(season.inputs) : 3.5,
+        ahead,
       },
       pick: safe ? "safe" : "week",
     }).results;
-  }, [league, prep.pool, you.players, youMoments, oppMoments, settings.hasOpenSpot, protect, ir, win.dates, win.teams, win.slots, rule, season, safe]);
-
-  // Your roster's values for the weeks ahead (the season engine's lines). This week's row of
-  // a player who is OUT carries a cut-down line: Jalen Johnson read 14.5 points a game, not
-  // 20.5, which made every pickup look like an upgrade on him.
-  const seasonValue = useMemo(
-    () => new Map(season?.inputs.teams.find((x) => x.id === teamId)?.players.map((p) => [p.name, p.value]) ?? []),
-    [season, teamId]
-  );
+  }, [league, prep.pool, you.players, youMoments, oppMoments, settings.hasOpenSpot, protect, ir, win.dates, win.teams, win.slots, rule, season, ahead, safe]);
 
   // The schedule rows: each pickup with his drop, scored by the planner from the first day
   // a move made now counts.
@@ -117,7 +118,7 @@ export default function StreamersView({
     return picks.map((r) => {
       const e = evaluatePlan(prep, [{ id: "", kind: "add", date: first, add: r.add.name, drop: r.drop?.name ?? null }]);
       const me = e.rows.find((x) => x.name === r.add.name);
-      const dropped = r.drop ? (seasonValue.get(r.drop.name) ?? r.drop.value) : 0;
+      const dropped = r.drop ? (ahead.get(r.drop.name)?.value ?? r.drop.value) : 0;
       return {
         key: `${r.add.name}|${r.drop?.name ?? ""}`,
         add: r.add,
@@ -134,7 +135,7 @@ export default function StreamersView({
         value: r.add.value == null || dropped == null ? null : r.drop ? r.add.value - dropped : shownValue(league.format, r.add.value),
       };
     });
-  }, [picks, prep, base.started, base.expectedCats, t.points, league, oppMoments, win.dates, seasonValue]);
+  }, [picks, prep, base.started, base.expectedCats, t.points, league, oppMoments, win.dates, ahead]);
 
   const q = foldName(query.trim());
   const byWin = rows
