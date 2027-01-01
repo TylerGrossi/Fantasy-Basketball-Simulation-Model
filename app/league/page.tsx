@@ -87,7 +87,8 @@ export default async function Page() {
       <div className="lh-col lh-main">
         <HeaderCard league={league} />
         {weekly && <LiveCategoryEdge league={liveLeague} meId={me.id} teamNames={teamNames} />}
-        <MovesCard league={league} pool={pool} />
+        {/* No transaction log for a visitor's ESPN league or the sample (lib/format.ts hiddenPages). */}
+        {!league.format?.leagueId && <MovesCard league={league} pool={pool} />}
         <TrendsCard pool={pool} />
       </div>
 

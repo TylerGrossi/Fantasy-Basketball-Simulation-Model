@@ -33,3 +33,12 @@ export async function isOwner(): Promise<boolean> {
   const token = (await cookies()).get(OWNER_COOKIE)?.value ?? "";
   return ownerConfigured() && same(token, ownerToken());
 }
+
+/**
+ * The key in the owner's private Claude address (/api/mcp?key=...), which answers about his
+ * league. Not the cookie's value, so the address can't unlock the site's private pages.
+ */
+export const mcpKey = {
+  value: () => digest("fbb-mcp-v1", ownerKey()).toString("base64url").slice(0, 32),
+  matches: (given: string) => ownerConfigured() && given.length > 0 && same(given, mcpKey.value()),
+};

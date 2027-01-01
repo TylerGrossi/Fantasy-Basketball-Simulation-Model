@@ -82,6 +82,8 @@ export interface TeamSide {
   projWk?: StatVector;
   /** Snapshot of banked totals; api/live supersedes this. */
   current: StatVector;
+  /** The score ESPN shows, in a visitor's points league (lib/visitorLeague.ts). */
+  points?: number;
 }
 
 export interface Matchup {
@@ -110,6 +112,9 @@ export interface PeriodGame {
    */
   homeAcq?: AcquisitionSummary;
   awayAcq?: AcquisitionSummary;
+  /** The scores ESPN shows, in a visitor's points league (see TeamSide.points). */
+  homePoints?: number;
+  awayPoints?: number;
 }
 
 export interface PeriodResult {
@@ -516,7 +521,8 @@ export function periodLabel(league: LeagueData, period = league.period): string 
   const rounds = league.playoffRounds ?? 2;
   if (period > weeks) {
     // Sleeper's rounds are one week each; the ESPN league's span two scoring periods.
-    const round = league.format?.platform === "sleeper" ? period - weeks : Math.floor((period - weeks - 1) / 2) + 1;
+    const len = league.format?.roundWeeks ?? (league.format?.platform === "sleeper" ? 1 : 2);
+    const round = Math.floor((period - weeks - 1) / len) + 1;
     if (round >= 1 && round <= rounds) return `Playoff Round ${round}`;
     return "Playoffs";
   }

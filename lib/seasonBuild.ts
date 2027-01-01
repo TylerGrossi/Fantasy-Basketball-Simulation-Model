@@ -50,6 +50,7 @@ export function seasonTables(league: LeagueData, results: PeriodResult[]): Seaso
       lines.set(g.awayId, g.away);
       const h = record.get(g.homeId);
       const a = record.get(g.awayId);
+      if (h && !a) g.home.forEach((x, i) => (totals.get(g.homeId)![i] += x));
       if (!h || !a) continue;
       const r = weekRecord(league, scoreboardRows(league, g.home, g.away));
       add(h, r);

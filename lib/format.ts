@@ -21,12 +21,17 @@ import { careerOrder } from "./catOrder";
 export type FormatKind = "each" | "most" | "points" | "roto";
 
 export interface LeagueFormat {
-  /** Stable id: the preset's, `sleeper:<league>`, or `manual`. */
+  /** Stable id: the preset's, `sleeper:<league>`, `espn:<league>`, `sample`, or `manual`. */
   id: string;
   name: string;
   kind: FormatKind;
-  /** Whose teams and rosters: the site's ESPN league, or a Sleeper league. */
+  /** Where the league is played. */
   platform: "espn" | "sleeper";
+  /**
+   * Set when the teams are NOT the owner's ESPN league's: a public ESPN league's id, or
+   * SAMPLE for the made-up one. The owner's own files (box scores, forecasts) never apply.
+   */
+  leagueId?: string;
   /** Points per stat. Keys are the site's stats plus BONUS_KEYS. Points leagues only. */
   weights?: Record<string, number>;
   /** Category leagues: the scored categories. */
@@ -46,9 +51,19 @@ export interface LeagueFormat {
   replacement?: { off: number; def: number; other: number };
   /** Game-to-game spread of fantasy points, as a share of the average (set by the loader). */
   cv?: number;
-  /** The Sleeper roster that is yours. */
+  /** The team that is yours, in a Sleeper or public ESPN league. */
   teamId?: number;
+  /** Weeks in one playoff round. Absent = two in an ESPN league, one in a Sleeper one. */
+  roundWeeks?: number;
 }
+
+/** The made-up league a visitor looks around in before loading theirs. */
+export const SAMPLE = "sample";
+
+/** Another league's teams, not the owner's: nothing he logged for his league applies. */
+export const otherLeague = (f: LeagueFormat | undefined): boolean => f?.platform === "sleeper" || !!f?.leagueId;
+/** ESPN's live scores: every ESPN league has them, Sleeper's and the sample do not. */
+export const hasLiveFeed = (f: LeagueFormat | undefined): boolean => f?.platform !== "sleeper" && f?.leagueId !== SAMPLE;
 
 export const FORMAT_COOKIE = "fbb_format";
 export const FPTS = "FPTS";
@@ -103,14 +118,18 @@ export const KIND_LABELS: Record<FormatKind, string> = {
 };
 
 // ---------------------------------------------------------------------------
-// The cookie. Short and readable: `espn-points`, `sleeper:<league id>:<roster id>`, or
-// `manual:<json>`. Anything unrecognised means the site's own league.
+// The cookie. Short and readable: `espn-points`, `sleeper:<league id>:<roster id>`,
+// `espn:<league id>:<team id>` (`:roto` on the end when it is one, so the menus know without
+// loading it), `sample`, or `manual:<json>`. Anything unrecognised means no league picked: the
+// owner's league for the owner, the sample for anyone else (lib/loadLeague.ts).
 // ---------------------------------------------------------------------------
 
 export type FormatChoice =
   | { type: "home" }
   | { type: "preset"; format: LeagueFormat }
   | { type: "manual"; format: LeagueFormat }
+  | { type: "sample" }
+  | { type: "espn"; leagueId: string; teamId: number | null; roto: boolean }
   | { type: "sleeper"; leagueId: string; rosterId: number | null };
 
 const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? Math.max(-100, Math.min(100, x)) : 0);
@@ -148,6 +167,9 @@ export function parseChoice(cookie: string | undefined | null): FormatChoice {
   }
   const preset = PRESETS.find((p) => p.id === v);
   if (preset) return { type: "preset", format: preset };
+  if (v === SAMPLE) return { type: "sample" };
+  const es = /^espn:(\d{1,12})(?::(\d{1,3}))?(:roto)?$/.exec(v);
+  if (es) return { type: "espn", leagueId: es[1], teamId: es[2] ? Number(es[2]) : null, roto: !!es[3] };
   const sl = /^sleeper:(\d{6,24})(?::(\d{1,3}))?$/.exec(v);
   if (sl) return { type: "sleeper", leagueId: sl[1], rosterId: sl[2] ? Number(sl[2]) : null };
   if (v.startsWith("manual:")) {
@@ -312,5 +334,8 @@ export function hiddenPages(f: LeagueFormat | undefined): string[] {
     // The nightly ESPN box score: not this league's.
     out.push("/gametime", "/scoreboard#bench");
   }
+  // The export reads the owner's transaction log and day-by-day lines; no other league's.
+  if (f.leagueId) out.push("/recent-moves", "/season-stats");
+  if (f.leagueId === SAMPLE) out.push("/gametime");
   return out;
 }

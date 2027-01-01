@@ -1,4 +1,4 @@
-import { boxColumns } from "@/lib/format";
+import { boxColumns, hasLiveFeed } from "@/lib/format";
 import BenchView from "@/components/BenchView";
 import LiveBoxScores from "@/components/LiveBoxScores";
 import MatchupDeck from "@/components/MatchupDeck";
@@ -161,7 +161,7 @@ export default async function Page({
     );
   }
   // A Sleeper league has no ESPN feed: its pages re-render instead (LeagueRefresh).
-  const liveOn = !demo && !fw && league.format?.platform !== "sleeper";
+  const liveOn = !demo && !fw && hasLiveFeed(league.format);
 
   // Same box lines / acquisition data the recap uses, for THIS period — populated because
   // the exporter always includes the currently-active period even when the schedule table

@@ -32,7 +32,8 @@ export function rotoTable(league: LeagueData): { weeks: number[]; teams: RotoTea
   const cats = league.categories;
   const low = cats.map((c) => league.lowerIsBetter.includes(c));
   const totals: StatVector[] = ids.map(() => league.stats.map(() => 0));
-  const add = (id: number, v: StatVector) => v.forEach((x, k) => (totals[at.get(id)!][k] += x));
+  // No such team: the empty side an odd team is paired with (lib/visitorLeague.ts).
+  const add = (id: number, v: StatVector) => at.has(id) && v.forEach((x, k) => (totals[at.get(id)!][k] += x));
   const table = () => cats.map((c, k) => award(totals.map((v) => categoryValue(league.stats, v, c)), low[k]));
   const sum = (t: number[][], i: number) => t.reduce((a, row) => a + row[i], 0);
 

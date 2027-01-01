@@ -41,10 +41,10 @@ import { buildWeekRecap, finishedPeriods } from "../weekRecap";
 import { boxScoresFor, gameLogsFor, loadGameSpread, predictionsFor } from "../loadLeague";
 import { bestLineup, shownPool, teamAgg } from "../playerPool";
 import { dynastyValues } from "../dynasty";
-import { replacementPoints, words } from "../format";
+import { replacementPoints, SAMPLE, words } from "../format";
 import { rotoTable } from "../roto";
 import { startingLayout } from "../gaugeSides";
-import { about, LEAGUE_HELP, scopeOf, ToolError, weekOf, withOpenSpot, type Scope } from "./context";
+import { about, LEAGUE_HELP, OWNER_CALL, scopeOf, ToolError, weekOf, withOpenSpot, type Scope } from "./context";
 
 type Args = Record<string, unknown>;
 
@@ -69,7 +69,7 @@ const keepOf = (a: Args, s: Scope): string[] => (a.keep !== undefined ? list(a, 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 const LEAGUE = { type: "string", description: LEAGUE_HELP };
-const TEAM = { type: "string", description: "Your team's name in that league. Default: the team saved in the site's Settings (ESPN league), or the roster in \"sleeper:<id>:<roster>\". In a Sleeper league with no roster given, ask which team is theirs." };
+const TEAM = { type: "string", description: "The person's team name in that league. If you don't know it, ask; get_league lists the teams." };
 const scoped = (props: Record<string, unknown> = {}, required: string[] = []) => ({
   type: "object",
   properties: { league: LEAGUE, team: TEAM, ...props },
@@ -233,7 +233,7 @@ async function getMatchup(a: Args) {
     ...about(s),
     label: periodLabel(l, l.period),
     opponent: w.oppName,
-    live: w.liveState === "live" ? "live totals from ESPN" : l.format?.platform === "sleeper" ? "Sleeper's current scores" : "the export's snapshot (ESPN's live feed did not answer)",
+    live: w.liveState === "live" ? "live totals from ESPN" : l.format?.leagueId === SAMPLE ? "a made-up league: nothing is being played" : l.format?.platform === "sleeper" ? "Sleeper's current scores" : "the export's snapshot (ESPN's live feed did not answer)",
     score_now: scoreText(l, w.live.you, w.live.opp),
     banked: { you: totalsOut(l, w.live.you), opponent: totalsOut(l, w.live.opp) },
     ...outcomeOut(l, o),
@@ -736,10 +736,11 @@ export const TOOLS: ToolDef[] = [
 ];
 
 /** Run one tool. Errors a user can act on come back as text; anything else is logged. */
-export async function callTool(name: string, args: unknown): Promise<{ isError: boolean; result: unknown }> {
+export async function callTool(name: string, args: unknown, owner = false): Promise<{ isError: boolean; result: unknown }> {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) return { isError: true, result: { error: `Unknown tool: ${name}` } };
-  const a = args && typeof args === "object" && !Array.isArray(args) ? (args as Args) : {};
+  const a: Args = args && typeof args === "object" && !Array.isArray(args) ? { ...args } : {};
+  Object.assign(a, { [OWNER_CALL]: owner });
   try {
     return { isError: false, result: await tool.run(a) };
   } catch (e) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { sleeperLeagueId } from "./formatClient";
+import { pickedLeagueId } from "./formatClient";
 import { remotePut, useRemotePull } from "./remoteSync";
 
 /**
@@ -39,7 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 const KEY = "fbb.settings.v1";
-const suffix = () => (sleeperLeagueId() ? `:${sleeperLeagueId()}` : "");
+const suffix = () => (pickedLeagueId() ? `:${pickedLeagueId()}` : "");
 /**
  * Fired on every change so EVERY mounted useSettings sees it at once. Each call of the hook
  * holds its own copy, so without this a toggle in one section (the Week Planner's Can drop

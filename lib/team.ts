@@ -1,3 +1,4 @@
+import { otherLeague, SAMPLE } from "./format";
 import { cookies } from "next/headers";
 import type { LeagueData, Team } from "./league";
 import { TEAM_COOKIE } from "./teamCookie";
@@ -18,8 +19,9 @@ export { TEAM_COOKIE } from "./teamCookie";
 
 /** Falls back to the export's default when unset or when the name no longer exists. */
 export async function resolveTeam(league: LeagueData): Promise<Team> {
-  // A Sleeper league carries its own pick (lib/format.ts); the cookie below names ESPN teams.
-  if (league.format?.platform === "sleeper") {
+  // A Sleeper or public ESPN league carries its own pick (lib/format.ts); the cookie below
+  // names a team in the owner's league, or in the sample.
+  if (otherLeague(league.format) && league.format?.leagueId !== SAMPLE) {
     return league.teams.find((t) => t.id === league.format!.teamId) ?? league.teams[0];
   }
   const fallback =

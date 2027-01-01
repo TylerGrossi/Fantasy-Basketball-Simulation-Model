@@ -9,10 +9,15 @@ import { resolveTeam } from "./team";
 import { normaliseLeague } from "./leagueAttach";
 import { liveAvailability } from "./liveAvailability";
 import { cookies } from "next/headers";
-import { fantasyPoints, FORMAT_COOKIE, FPTS, parseChoice, type FormatChoice } from "./format";
+import { redirect } from "next/navigation";
+import { fantasyPoints, FORMAT_COOKIE, FPTS, otherLeague, parseChoice, type FormatChoice } from "./format";
 import { applyFormat, measureCv, revalue } from "./formatLeague";
 import { countedScores, buildSleeperLeague, sleeperWeights } from "./sleeper";
 import { fetchSleeper } from "./sleeperFetch";
+import { espnLeague, LeagueError } from "./espnLeague";
+import { fetchEspn } from "./espnFetch";
+import { sampleLeague } from "./sampleLeague";
+import { buildVisitorLeague } from "./visitorLeague";
 import { todaysGameLeft } from "./liveMatchup";
 import { etDate } from "./dates";
 import { isOwner } from "./owner";
@@ -47,13 +52,22 @@ const dataFile = (name: string) => path.join(process.cwd(), "public", "data", na
 /**
  * Server-side league snapshot. Read at render time so every page ships with real data in
  * the HTML — no loading spinner for the first paint, and no client fetch to see anything.
+ *
+ * WHOSE LEAGUE: the one picked; with none picked, the owner's for the owner (lib/owner.ts)
+ * and the made-up sample for anyone else. The owner's league never reaches a visitor.
+ * A visitor's league that won't load sends them to Settings, which says why: a page of
+ * someone else's teams would read as their own. `stay` is Settings itself.
  */
-export async function loadLeague(): Promise<LeagueData> {
+export async function loadLeague(stay = false): Promise<LeagueData> {
   const choice = await formatChoice();
-  return choice.type === "home" ? loadHome() : loadFormat(choice);
+  const owner = await isOwner();
+  if (owner && choice.type === "home") return loadHome();
+  const league = await loadFormat(choice, { owner });
+  if (league.formatError && !owner && !stay) redirect("/settings");
+  return league;
 }
 
-/** The site's own league, exactly as exported. */
+/** The owner's own league, exactly as exported. Pages go through loadLeague. */
 export async function loadHome(): Promise<LeagueData> {
   const [raw, avail] = await Promise.all([
     readJson<LeagueData>(dataFile("league.json")),
@@ -77,27 +91,45 @@ export async function formatChoice(): Promise<FormatChoice> {
 /**
  * Leagues already worked out under a picked format. The layout and the page each load the
  * league, and re-scoring a season takes ~0.2 s, so one result serves every request until
- * the export changes (or, for Sleeper, for a minute, so scores stay current).
+ * the export changes (or, for Sleeper and visitors' ESPN leagues, for a minute or five).
  */
 const formatCache = new Map<string, { at: number; value: Promise<LeagueData> }>();
-const FORMAT_CACHE_MAX = 8;
+const FORMAT_CACHE_MAX = 16;
 
 export async function loadFormat(
-  choice: Exclude<FormatChoice, { type: "home" }>,
-  /** Your team in the ESPN league, when the caller knows it (the MCP server); else the cookie's. */
-  viewerId?: number
+  choice: FormatChoice,
+  who: {
+    /** The owner scores HIS league under a preset; anyone else, the sample. */
+    owner: boolean;
+    /** Your team, when the caller knows it (the MCP server); else the cookie's. */
+    viewerId?: number;
+  }
 ): Promise<LeagueData> {
   const base = await loadHome();
   const day = etDate();
-  const viewer = choice.type === "sleeper" ? 0 : (viewerId ?? (await resolveTeam(base)).id);
-  const id = choice.type === "sleeper" ? `sleeper:${choice.leagueId}:${choice.rosterId}` : JSON.stringify(choice.format);
+  const sample = choice.type === "home" || choice.type === "sample" || (!who.owner && "format" in choice);
+  const picked = "format" in choice ? choice.format : null;
+  const viewer =
+    choice.type === "sleeper" ? 0
+    : choice.type === "espn" ? (choice.teamId ?? 0)
+    : (who.viewerId ?? (sample ? await sampleTeam() : (await resolveTeam(base)).id));
+  const id =
+    choice.type === "sleeper" ? `sleeper:${choice.leagueId}:${choice.rosterId}`
+    : choice.type === "espn" ? `espn:${choice.leagueId}`
+    : `${sample ? "sample" : "home"}:${JSON.stringify(picked)}`;
   const key = `${base.generatedAt}|${day}|${viewer}|${id}`;
-  const ttl = choice.type === "sleeper" ? 60_000 : 30 * 60_000;
+  const ttl = choice.type === "sleeper" ? 60_000 : choice.type === "espn" ? 5 * 60_000 : 30 * 60_000;
   const hit = formatCache.get(key);
   if (hit && Date.now() - hit.at < ttl) return hit.value;
   const value = (async () => {
     const logs = await loadHomeGameLogs();
-    if (choice.type !== "sleeper") return applyFormat(base, choice.format, logs, viewer);
+    if (choice.type === "espn") {
+      const built = espnLeague(base, await fetchEspn(choice.leagueId), choice.teamId);
+      const team = built.teams.find((t) => t.id === choice.teamId) ?? built.teams[0];
+      return buildVisitorLeague(base, built, logs, { viewer: team.id });
+    }
+    if (sample) return buildVisitorLeague(base, sampleLeague(base, picked), logs, { viewer });
+    if (choice.type !== "sleeper") return applyFormat(base, picked!, logs, viewer);
     const [raw, gameLeft] = await Promise.all([fetchSleeper(choice.leagueId), todaysGameLeft()]);
     const cv = measureCv(sleeperWeights(raw.league.scoring_settings).weights, logs);
     return buildSleeperLeague(base, raw, { rosterId: choice.rosterId, cv, gameLeft });
@@ -109,12 +141,21 @@ export async function loadFormat(
   try {
     return await value;
   } catch (err) {
-    // Sleeper down or the league gone: the last good copy, else the site's own league with
-    // the reason attached, so every page still renders and Settings can say why.
+    // The league is gone, private or its site is down: the last good copy, else a league
+    // that always loads with the reason attached, so Settings can say why.
     console.error("[format]", err instanceof Error ? err.message : err);
     if (hit) return hit.value;
-    return { ...base, formatError: err instanceof Error ? err.message : "Couldn't load that league" };
+    if (sample) throw err;
+    const formatError =
+      err instanceof LeagueError || (err instanceof Error && choice.type === "sleeper") ? err.message : "Couldn't load that league";
+    return { ...(who.owner ? base : await loadFormat({ type: "sample" }, { owner: false })), formatError };
   }
+}
+
+/** The sample team picked in Settings, by the same cookie that names the owner's. */
+async function sampleTeam(): Promise<number> {
+  const base = await loadHome();
+  return (await resolveTeam({ ...base, teams: sampleLeague(base, null).teams.map((t) => ({ ...t, wins: 0, losses: 0, ties: 0, standing: 0 })) })).id;
 }
 
 /** One player's line for one scoring period, as ESPN reported it. */
@@ -159,7 +200,7 @@ export async function loadBoxScores(): Promise<BoxScores | null> {
 /** The box scores as `league` scores them (the MCP server passes its league; pages use the cookie's). */
 export async function boxScoresFor(league: LeagueData): Promise<BoxScores | null> {
   if (!league.format) return loadHomeBoxScores();
-  if (league.format.platform === "sleeper") return countedScores.get(league) ?? null;
+  if (otherLeague(league.format)) return countedScores.get(league) ?? null;
   const box = await loadHomeBoxScores();
   return box && boxScoresIn(league, box);
 }
@@ -173,13 +214,16 @@ async function loadHomeBoxScores(): Promise<BoxScores | null> {
 }
 
 function boxScoresIn(league: LeagueData, box: BoxScores): BoxScores | null {
-  if (league.format!.platform === "sleeper") return countedScores.get(league) ?? null; // its own, not ESPN's
+  if (otherLeague(league.format)) return countedScores.get(league) ?? null; // its own, not the owner's
   return withLinePoints(box, league, false);
 }
 
-/** The league under the picked format, or null on the site's own. */
+/** The owner, looking at his own league as it is played: the only view his files describe. */
+const onHome = async () => (await formatChoice()).type === "home" && (await isOwner());
+
+/** The league under the picked format, or null on the owner's own. */
 async function pickedLeague(): Promise<LeagueData | null> {
-  if ((await formatChoice()).type === "home") return null;
+  if (await onHome()) return null;
   const league = await loadLeague();
   return league.format ? league : null;
 }
@@ -232,14 +276,14 @@ export async function loadGameLogs(): Promise<GameLogs | null> {
   const logs = await loadHomeGameLogs();
   const league = await pickedLeague();
   if (!logs || !league) return logs;
-  return league.format!.platform === "sleeper" ? null : withLinePoints(logs, league, true);
+  return otherLeague(league.format) ? null : withLinePoints(logs, league, true);
 }
 
 /** loadGameLogs for a given league rather than the cookie's. */
 export async function gameLogsFor(league: LeagueData): Promise<GameLogs | null> {
   const logs = await loadHomeGameLogs();
   if (!logs || !league.format) return logs;
-  return league.format.platform === "sleeper" ? null : withLinePoints(logs, league, true);
+  return otherLeague(league.format) ? null : withLinePoints(logs, league, true);
 }
 
 /** loadPredictions for a given league: forecasts were only logged for the site's own. */
@@ -268,7 +312,7 @@ async function loadHomeGameLogs(): Promise<GameLogs | null> {
  */
 export async function loadPredictions(): Promise<PreWeekLog | null> {
   // Logged under the site's own format; another one has no forecasts of its own to show.
-  if ((await formatChoice()).type !== "home") return null;
+  if (!(await onHome())) return null;
   try {
     return await readJson<PreWeekLog>(dataFile("predictions.json"));
   } catch {
@@ -283,7 +327,7 @@ export async function loadPredictions(): Promise<PreWeekLog | null> {
  */
 export async function loadWinProbLog(): Promise<WinProbLog | null> {
   // Logged under the site's own format; another one has no forecasts of its own to show.
-  if ((await formatChoice()).type !== "home") return null;
+  if (!(await onHome())) return null;
   try {
     return await readJson<WinProbLog>(dataFile("winprob-log.json"));
   } catch {
@@ -392,7 +436,7 @@ export interface Week0Rank {
  * file is missing — the pages then simply have no week 0.
  */
 export async function loadWeek0(): Promise<Week0Rank[] | null> {
-  if ((await formatChoice()).type !== "home") return null;
+  if (!(await onHome())) return null;
   try {
     const raw = await readJson<{ teams: Week0Rank[] }>(dataFile("power-week0.json"));
     return [...(raw.teams ?? [])].sort((a, b) => a.place - b.place);

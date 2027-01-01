@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import Nav from "@/components/Nav";
 import NavProgress from "@/components/NavProgress";
@@ -80,13 +81,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // React hydrates, which would otherwise read as a server/client attribute mismatch.
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* data-sample shows the sample-league bar to a visitor with no league of their own
+            (lib/formatClient.ts saveFormat keeps it current), before first paint too. */}
         {/* Winter look for December (globals.css, "WINTER"): set before first paint so the
             header never flashes plain. On the client, not the server, because pages are
             prerendered and a build in late November would otherwise miss December (and a
             December build would keep snowing into January). ?winter=1 previews it. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `if(new Date().getMonth()===11||/[?&]winter=1\\b/.test(location.search))document.documentElement.setAttribute("data-holiday","winter")`,
+            __html: `document.documentElement.toggleAttribute("data-sample",!/(^|; )(fbb_owner_ui=1|fbb_format=(espn|sleeper)%3A)/.test(document.cookie));if(new Date().getMonth()===11||/[?&]winter=1\\b/.test(location.search))document.documentElement.setAttribute("data-holiday","winter")`,
           }}
         />
       </head>
@@ -107,6 +110,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           and the document scrolls natively, as before.
         */}
         <div className="app-scroll">
+          <Link href="/settings" className="sample-bar">
+            Sample league <span>Load yours</span>
+          </Link>
           <main className="page">{children}</main>
         </div>
       </body>

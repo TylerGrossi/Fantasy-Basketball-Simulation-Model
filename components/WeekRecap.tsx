@@ -92,7 +92,8 @@ export function buildWeekRecap({
   const score = boardScore(league, you, opp);
 
   const linesFor = (id: number) => box?.periods[String(period)]?.[String(id)] ?? [];
-  const gp = (id: number) => linesFor(id).reduce((a, l) => a + (l.gp || 0), 0);
+  // Unknown, not zero, in a league whose player lines the site does not have.
+  const gp = (id: number) => (box ? linesFor(id).reduce((a, l) => a + (l.gp || 0), 0) : undefined);
 
   // The analysis (charts, day grids, box-score heat) — lib/weekStory.ts.
   const story = buildWeekStory({

@@ -160,7 +160,7 @@ function useAheadSlots(day: string | null, teams: number[], enabled: boolean) {
     const load = async () => {
       if (document.hidden) return; // hidden tab: skip, the next tick after it is shown reads
       try {
-        const res = await fetch(`/api/lineup?day=${day}&teams=${key}`, { cache: "no-store" });
+        const res = await fetch(`/api/lineup?day=${day}&teams=${key}${formatQuery()}`, { cache: "no-store" });
         if (!res.ok) throw new Error(String(res.status));
         const d = (await res.json()) as {
           slots: Record<string, { playerId: number; name: string; slot: number }[]>;
