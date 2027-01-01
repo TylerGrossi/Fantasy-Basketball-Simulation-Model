@@ -473,9 +473,10 @@ shouldn't be on the site for other people"). `OWNER_KEY` is a Vercel environment
 `/owner` gives that device a year-long httpOnly cookie derived from it (`isOwner()`). No `OWNER_KEY`, no
 owner: private pages stay closed. Covered: the five `/history` pages, their menu entries
 (`OWNER_PAGES`), who owned a player in past seasons, the Agent (his Gemini quota), `/api/sync` (everyone
-else's Settings stay in their browser) and his ESPN login in the league search. `/data/*` redirects home except
-`draft-outlooks.json`, because files in `public/` are otherwise downloadable. A new file the browser
-fetches from `/data/` must be added to that exception in `next.config.mjs`.
+else's Settings stay in their browser) and his ESPN login in the league search. The draft pages and `/api/draft/*` too: his
+draft league, FantasyPros and Hashtag ranks, and blurbs ESPN wrote. `/data/*` redirects home, because files
+in `public/` are otherwise downloadable: serve anything the browser needs from a route. What the site keeps
+about visitors is on `/privacy`; change that page with anything that changes it.
 
 ### The MCP server (`/api/mcp`, `lib/mcp/`)
 

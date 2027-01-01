@@ -1314,7 +1314,7 @@ let outlookCache: Record<string, string> | null = null;
 let outlookPromise: Promise<Record<string, string>> | null = null;
 function loadOutlooks(): Promise<Record<string, string>> {
   if (outlookCache) return Promise.resolve(outlookCache);
-  outlookPromise ??= fetch("/data/draft-outlooks.json")
+  outlookPromise ??= fetch("/api/draft/outlooks")
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}))
     .then((j) => (outlookCache = j as Record<string, string>));

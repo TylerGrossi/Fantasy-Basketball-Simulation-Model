@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import DraftRecapView from "@/components/DraftRecapView";
+import OwnerOnly from "@/components/OwnerOnly";
+import { isOwner } from "@/lib/owner";
 import type { DraftData } from "@/lib/draft";
 import { loadFrozenDraft } from "@/lib/draftSeason";
 
@@ -20,6 +22,7 @@ async function loadDraft(): Promise<DraftData | null> {
 }
 
 export default async function Page() {
+  if (!(await isOwner())) return <OwnerOnly title="Draft Recap" />;
   const data = await loadDraft();
   // Picks and simulation read here, with the projections, so the recap renders in one
   // piece instead of filling in over two client fetches (owner, 2026-11-02).
