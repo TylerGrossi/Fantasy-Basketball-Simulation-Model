@@ -522,7 +522,7 @@ like the way we test people"; no category table).** Modelled on the
 schedule-grid tools (Hashtag Basketball's streaming grid, Basketball Monster / Rotowire
 schedule grids, Ottoneu's schedule view). Streamers is free agents x days: each cell says if
 he would START for you that night, day headers show your open lineup spots and filter on
-tap, rows end in Starts, Win (pts) and the drop (`pick: "safe"` when "Keep my season safe"
+tap, rows end in Starts, Win (pts), Δ Value, Δ Playoff and the drop (`pick: "safe"` when "Keep my season safe"
 is on), and Try puts him on the planner grid. The Week Planner is the grid: Optimize, Clear,
 "Try a player" and Options up top under four KPI tiles, the plan as one line per move, and try-outs as dashed
 rows (day + drop selects, starts and win before -> after, Add to plan). Both read
@@ -530,6 +530,12 @@ rows (day + drop selects, starts and win before -> after, Add to plan). Both rea
 memory by `lib/tryouts.ts`. The rework dropped the planner's tiles and the owner asked for the
 original four back (2027-01-01): Started games, Expected cats, Win chance, Moves, each against
 making no moves. Streamers still has none.
+**Δ Value / Δ Playoff (owner, 2027-01-01)** are for the row's own drop: the pickup's `value`
+less the drop's (the Roster tab's scale, not Player Value's season-only one; an open spot
+counts as 0), and the season engine's change in your playoff chance in points
+(`lib/useMoveOdds.ts`: starts when the table is near the screen, the rows showing first, one
+~20 ms run per task; hidden in the playoffs). Numeric headers: `.th-sort` carries the cells'
+right padding and the caret goes BEFORE the label, so a label ends where its numbers end.
 
 **Bench** (`lib/bench.ts`) reuses the same subtraction: play-all vs bench-all, plus a
 per-player "what if they sat" column the Streamlit version never had (it only did the

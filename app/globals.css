@@ -9276,9 +9276,15 @@ table.sheet.st-table .sort-caret:not(.on) { display: none; }
 .fs-table { font-size: 0.82rem; }
 .fs-table th, .fs-table td { white-space: nowrap; }
 .fs-table td.num, .fs-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* The sort button fills the header cell on the cells' own right padding, so a label ends
+   where its numbers end; the caret sits before the label for the same reason. */
+table.sheet.fs-table th.num { padding: 0; }
+/* Separate borders: collapsed ones drop out under the pinned name column. */
+table.sheet.fs-table { border-collapse: separate; border-spacing: 0; }
+.fs-table th.num .th-sort { justify-content: flex-end; }
 .fs-name { text-align: left; }
 .fs-team { font-size: 0.72rem; color: var(--ink-3); margin-left: 0.15rem; }
-th.fs-day { padding: 0.15rem 0.1rem; text-align: center; }
+table.sheet th.fs-day { padding: 0.15rem 0.1rem; text-align: center; }
 .fs-dayb {
   font: inherit;
   display: inline-flex;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { AcquisitionSummary, LeagueData, Matchup } from "@/lib/league";
 import { analyzeStreamers } from "@/lib/streamers";
 import { evaluatePlan } from "@/lib/planner";
@@ -9,6 +9,7 @@ import { gamesPerWeek, type SeasonPack } from "@/lib/seasonOdds";
 import { dayLabel } from "@/lib/dates";
 import { usePlanPrep } from "@/lib/usePlanPrep";
 import { tryouts, useTryouts } from "@/lib/tryouts";
+import { useMoveOdds } from "@/lib/useMoveOdds";
 import LiveBadge from "./LiveBadge";
 import PlayerLink from "./PlayerLink";
 
@@ -20,13 +21,15 @@ import PlayerLink from "./PlayerLink";
  * Basketball Monster / Rotowire schedule grids): days across the top, one free agent per
  * row, and each day's cell says whether he would START for you that night. The day
  * headers carry your open lineup spots, so the light nights are the first thing you see;
- * tapping a day keeps only the players who play it. Each row ends in two numbers (starts
- * gained, win chance change), the drop that makes room, and Try, which puts him on the
- * Week Planner's grid to test against your roster (lib/tryouts.ts).
+ * tapping a day keeps only the players who play it. Each row ends in four numbers, the
+ * drop that makes room, and Try, which puts him on the Week Planner's grid to test against
+ * your roster (lib/tryouts.ts).
  *
- * Every number comes from the planner engine (lib/planner.ts evaluatePlan), so a row here
- * and the same try-out on the planner always agree. analyzeStreamers only picks each
- * pickup's drop.
+ * Starts and Win come from the planner engine (lib/planner.ts evaluatePlan), so a row here
+ * and the same try-out on the planner always agree. Δ Value and Δ Playoff (owner,
+ * 2027-01-01) look past this week: the pickup's Value less the drop's, on the Roster tab's
+ * scale, and the season engine's change in your playoff chance (lib/useMoveOdds.ts).
+ * analyzeStreamers only picks each pickup's drop.
  */
 
 interface Props {
@@ -43,7 +46,7 @@ interface Props {
 }
 
 const PAGE = 25;
-type SortKey = "win" | "starts";
+type SortKey = "starts" | "win" | "value" | "playoff";
 
 export default function StreamersView({
   league,
@@ -104,25 +107,46 @@ export default function StreamersView({
       const e = evaluatePlan(prep, [{ id: "", kind: "add", date: first, add: r.add.name, drop: r.drop?.name ?? null }]);
       const me = e.rows.find((x) => x.name === r.add.name);
       return {
+        key: `${r.add.name}|${r.drop?.name ?? ""}`,
+        add: r.add,
         name: r.add.name,
         team: r.add.nbaTeam,
         drop: r.drop?.name ?? null,
         plays: me?.playing ?? new Set<string>(),
         starts: me?.starts ?? new Set<string>(),
         gained: e.started - base.started,
+        moments: e.moments,
         win: matchupOutcome(league, e.moments, oppMoments).win,
+        // An open spot costs nobody, so the pickup brings his own value.
+        value: r.add.value == null || (r.drop && r.drop.value == null) ? null : r.add.value - (r.drop?.value ?? 0),
       };
     });
   }, [picks, prep, base.started, league, oppMoments, win.dates]);
 
   const q = foldName(query.trim());
-  const filtered = rows
+  const byWin = rows
     .filter((r) => days.every((d) => r.plays.has(d)))
     .filter((r) => !q || foldName(r.name).includes(q))
-    .sort((a, b) =>
-      sort === "starts" ? b.gained - a.gained || b.win - a.win : b.win - a.win || b.gained - a.gained
-    );
-  const shown = all || q ? filtered : filtered.slice(0, PAGE);
+    .sort((a, b) => b.win - a.win || b.gained - a.gained);
+  const top = <T,>(list: T[]) => (all || q ? list : list.slice(0, PAGE));
+
+  const tableRef = useRef<HTMLDivElement>(null);
+  const odds = useMoveOdds({
+    league,
+    season,
+    teamId,
+    oppId: matchup.homeId === teamId ? matchup.awayId : matchup.homeId,
+    you: base.moments,
+    opp: oppMoments,
+    moves: rows,
+    first: top(byWin).map((r) => r.key),
+    near: tableRef,
+  });
+  const score = (r: (typeof rows)[number]) =>
+    sort === "starts" ? r.gained : sort === "value" ? (r.value ?? -Infinity) : sort === "playoff" ? (odds.get(r.key) ?? -Infinity) : r.win;
+  // Ties keep the win order. The playoff order waits for every row, so none jump about.
+  const filtered = sort === "playoff" && !odds.done ? byWin : [...byWin].sort((a, b) => score(b) - score(a) || 0);
+  const shown = top(filtered);
 
   if (!league.weekSchedule || win.dates.length === 0 || rows.length === 0) {
     return (
@@ -137,10 +161,14 @@ export default function StreamersView({
   }
 
   const toggleDay = (d: string) => setDays((xs) => (xs.includes(d) ? xs.filter((x) => x !== d) : [...xs, d]));
-  const pts = (w: number) => {
-    const v = Math.round((w - baseWin) * 1000) / 10;
-    return `${v > 0 ? "+" : v < 0 ? "−" : "±"}${Math.abs(v).toFixed(1)}`;
-  };
+  const head = (key: SortKey, label: string, title: string) => (
+    <th className="num" aria-sort={sort === key ? "descending" : undefined}>
+      <button type="button" className="th-sort" onClick={() => setSort(key)} title={title}>
+        {sort === key && <span aria-hidden="true">▾</span>}
+        {label}
+      </button>
+    </th>
+  );
   const addsLeft = acq ? Math.max(0, acq.max - acq.used) : null;
 
   return (
@@ -166,8 +194,8 @@ export default function StreamersView({
         </span>
       </div>
 
-      <div className="table-scroll">
-        <table className="sheet fs-table">
+      <div className="table-scroll" ref={tableRef}>
+        <table className="sheet fs-table sticky-1">
           <thead>
             <tr>
               <th className="fs-name">Free agent</th>
@@ -189,16 +217,10 @@ export default function StreamersView({
                   </th>
                 );
               })}
-              <th className="num">
-                <button type="button" className="th-sort" onClick={() => setSort("starts")} title="Games he adds to your lineup, after the drop and anyone he pushes to the bench">
-                  Starts{sort === "starts" ? " ▾" : ""}
-                </button>
-              </th>
-              <th className="num">
-                <button type="button" className="th-sort" onClick={() => setSort("win")} title={`Change in your chance of winning this matchup, in points (now ${(baseWin * 100).toFixed(1)}%)`}>
-                  Win{sort === "win" ? " ▾" : ""}
-                </button>
-              </th>
+              {head("starts", "Starts", "Games he adds to your lineup, after the drop and anyone he pushes to the bench")}
+              {head("win", "Win", `Change in your chance of winning this matchup, in points (now ${(baseWin * 100).toFixed(1)}%)`)}
+              {head("value", "Δ Value", "His Value minus the dropped player's, on the Roster tab's scale")}
+              {odds.has && head("playoff", "Δ Playoff", "Change in your chance of making the playoffs, in points, with him on your roster instead of the dropped player")}
               <th className="fs-drop">Drops</th>
               <th />
             </tr>
@@ -222,13 +244,10 @@ export default function StreamersView({
                     </td>
                   );
                 })}
-                <td className={`num mono ${r.gained > 0 ? "fs-up" : r.gained < 0 ? "fs-down" : ""}`}>
-                  {r.gained > 0 ? "+" : ""}
-                  {r.gained}
-                </td>
-                <td className={`num mono ${r.win - baseWin > 0.0005 ? "fs-up" : r.win - baseWin < -0.0005 ? "fs-down" : ""}`}>
-                  {pts(r.win)}
-                </td>
+                <Delta v={r.gained} dp={0} />
+                <Delta v={(r.win - baseWin) * 100} />
+                <Delta v={r.value} />
+                {odds.has && <Delta v={odds.get(r.key)} wait="…" />}
                 <td className="fs-drop">{r.drop ?? <em>open spot</em>}</td>
                 <td className="fs-try">
                   <button
@@ -261,6 +280,18 @@ export default function StreamersView({
         )
       )}
     </>
+  );
+}
+
+/** A change, signed and colored by what it reads as once rounded. */
+function Delta({ v, dp = 1, wait = "–" }: { v: number | null; dp?: number; wait?: string }) {
+  if (v == null) return <td className="num mono">{wait}</td>;
+  const x = Number(v.toFixed(dp));
+  return (
+    <td className={`num mono ${x > 0 ? "fs-up" : x < 0 ? "fs-down" : ""}`}>
+      {x > 0 ? "+" : x < 0 ? "−" : ""}
+      {Math.abs(x).toFixed(dp)}
+    </td>
   );
 }
 
