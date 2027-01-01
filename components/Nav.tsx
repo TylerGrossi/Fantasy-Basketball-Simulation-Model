@@ -15,10 +15,19 @@ import {
   type NavEntry,
   type SectionKey,
 } from "@/lib/nav";
-import { hiddenPages, parseChoice } from "@/lib/format";
+import { hiddenPages, parseChoice, SAMPLE, type FormatChoice, type LeagueFormat } from "@/lib/format";
 import { formatCookie } from "@/lib/formatClient";
 import { OWNER_PAGES, ownerHint } from "@/lib/ownerCookie";
 import { ChevronIcon, ChevronLeftIcon, SECTION_ICONS, SettingsIcon } from "./Icons";
+
+/** As much of the picked format as the menus need, without loading the league. */
+function menuFormat(choice: FormatChoice): LeagueFormat | undefined {
+  const any = { id: "", name: "", kind: "points", platform: "espn" } as const;
+  if (choice.type === "sleeper") return { ...any, platform: "sleeper", oneGame: true };
+  if (choice.type === "espn") return { ...any, kind: choice.roto ? "roto" : "points", leagueId: choice.leagueId };
+  const format = "format" in choice ? choice.format : undefined;
+  return ownerHint() && choice.type !== "sample" ? format : { ...any, ...format, leagueId: SAMPLE };
+}
 
 /**
  * Navigation. Desktop and mobile intentionally differ — carried over from the Streamlit
@@ -58,9 +67,7 @@ export default function Nav({ seasonOver = false }: { seasonOver?: boolean }) {
     const choice = parseChoice(encodeURIComponent(formatCookie()));
     setHidden([
       ...(ownerHint() ? [] : OWNER_PAGES),
-      ...(choice.type === "home"
-        ? []
-        : hiddenPages(choice.type === "sleeper" ? { id: "", name: "", kind: "points", platform: "sleeper", oneGame: true } : choice.format)),
+      ...hiddenPages(menuFormat(choice)),
     ]);
   }, [pathname]);
   const { flat, sections } = navFor(seasonOver, hidden);

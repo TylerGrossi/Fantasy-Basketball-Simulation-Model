@@ -21,10 +21,12 @@ import FormatPicker from "./FormatPicker";
 export default function SettingsView({
   league,
   poolSize,
+  owner,
 }: {
   league: LeagueData;
   /** Counted server-side: this page's `league` is trimmed, so the pool isn't in it. */
   poolSize: number;
+  owner: boolean;
 }) {
   const [settings, update, loaded] = useSettings();
   const router = useRouter();
@@ -43,25 +45,25 @@ export default function SettingsView({
     router.refresh();
   }
 
-  // A Sleeper league's team is part of its own cookie (lib/format.ts).
-  const sleeper = league.format?.platform === "sleeper" ? league.format : null;
-  function chooseSleeperTeam(id: number) {
-    const value = `${sleeper!.id}:${id - TEAM_BASE}`;
+  // A Sleeper or public ESPN league's team is part of its own cookie (lib/format.ts).
+  const theirs = /^(sleeper|espn):/.test(league.format?.id ?? "") ? league.format! : null;
+  function chooseTheirTeam(id: number) {
+    const value = `${theirs!.id}:${theirs!.platform === "sleeper" ? id - TEAM_BASE : id}${theirs!.leagueId && theirs!.kind === "roto" ? ":roto" : ""}`;
     document.cookie = `${FORMAT_COOKIE}=${encodeURIComponent(value)}; path=/; max-age=31536000; samesite=lax`;
     router.refresh();
   }
 
   return (
     <>
-      <FormatPicker format={league.format} leagueName={league.leagueName ?? "My league"} error={league.formatError} />
+      <FormatPicker format={league.format} leagueName={league.leagueName ?? "My league"} error={league.formatError} owner={owner} />
 
       <h2>Team</h2>
       <p className="caption">Which team in your league the app analyzes.</p>
-      {sleeper ? (
+      {theirs ? (
         <select
           className="field field-select"
-          value={sleeper.teamId ?? league.teams[0]?.id}
-          onChange={(e) => chooseSleeperTeam(Number(e.target.value))}
+          value={theirs.teamId ?? league.teams[0]?.id}
+          onChange={(e) => chooseTheirTeam(Number(e.target.value))}
           aria-label="Team"
           style={{ minWidth: 260 }}
         >

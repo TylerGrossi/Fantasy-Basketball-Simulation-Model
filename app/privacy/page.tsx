@@ -24,6 +24,7 @@ export default function Page() {
       <h2>What goes elsewhere</h2>
       <ul>
         <li>A league link or username you search is sent to Sleeper or ESPN to find the league. League data is kept for a short time so pages load faster.</li>
+        <li>Only ESPN leagues that are open to the public can be loaded. FBBSim never asks for your ESPN login.</li>
         <li>Vercel hosts the site and sees each request, including your IP address.</li>
         <li>Claude connections are counted by a scrambled copy of the IP address, to limit use.</li>
       </ul>

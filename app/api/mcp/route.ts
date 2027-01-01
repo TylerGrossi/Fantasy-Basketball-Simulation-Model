@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { CALLS_PER_HOUR, handleMcp, takeToolCall } from "@/lib/mcp/server";
+import { CALLS_PER_HOUR, handleMcp, isOwnerCall, takeToolCall } from "@/lib/mcp/server";
 import { callTool } from "@/lib/mcp/tools";
 
 /**
@@ -43,13 +43,13 @@ export async function GET(req: Request) {
       { headers: { ...CORS, "cache-control": "no-store" } }
     );
   }
-  if (!(await takeToolCall(req))) return NextResponse.json({ error: "Too many tool calls this hour." }, { status: 429, headers: CORS });
   let args: unknown = {};
   try {
     args = url.searchParams.get("args") ? JSON.parse(url.searchParams.get("args")!) : {};
   } catch {
     return NextResponse.json({ error: "args must be JSON." }, { status: 400, headers: CORS });
   }
-  const out = await callTool(tool, args);
+  if (!(await takeToolCall(req, args))) return NextResponse.json({ error: "Too many tool calls this hour." }, { status: 429, headers: CORS });
+  const out = await callTool(tool, args, isOwnerCall(req));
   return NextResponse.json(out, { status: out.isError ? 400 : 200, headers: { ...CORS, "cache-control": "no-store" } });
 }

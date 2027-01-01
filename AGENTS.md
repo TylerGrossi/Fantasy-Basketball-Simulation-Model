@@ -259,11 +259,11 @@ called, kept only until the TS engine has run a season.
 
 ### League formats (2026-12-28)
 
-Settings can switch the whole site to another scoring format: a preset, one typed in, an ESPN
-league's settings, or a Sleeper NBA league (its own teams and matchups). The pick is the
-`fbb_format` cookie. **No cookie = the owner's league, on the code path it always had:
+Settings can switch the whole site to another league or scoring format: a preset, one typed in, a
+public ESPN league or a Sleeper NBA league (their own teams and matchups). The pick is the
+`fbb_format` cookie. **No cookie, on the owner's device = his league, on the code path it always had:
 `league.format` is undefined and every page prints what it printed before.** Keep it that way: any
-format branch must be `if (league.format)`.
+format branch must be `if (league.format)`. Anyone else's first visit: see "Visitors' leagues".
 
 - `lib/format.ts` is the one place for presets, weights, wording (`words()`) and which pages a
   format hides (`hiddenPages()`). Never write "cats" on a page without `words()`.
@@ -473,18 +473,40 @@ shouldn't be on the site for other people"). `OWNER_KEY` is a Vercel environment
 `/owner` gives that device a year-long httpOnly cookie derived from it (`isOwner()`). No `OWNER_KEY`, no
 owner: private pages stay closed. Covered: the five `/history` pages, their menu entries
 (`OWNER_PAGES`), who owned a player in past seasons, the Agent (his Gemini quota), `/api/sync` (everyone
-else's Settings stay in their browser) and his ESPN login in the league search. The draft pages and `/api/draft/*` too: his
+else's Settings stay in their browser) and every read made with his ESPN login. The draft pages and `/api/draft/*` too: his
 draft league, FantasyPros and Hashtag ranks, and blurbs ESPN wrote. `/data/*` redirects home, because files
 in `public/` are otherwise downloadable: serve anything the browser needs from a route. What the site keeps
 about visitors is on `/privacy`; change that page with anything that changes it.
+
+### Visitors' leagues (`lib/visitorLeague.ts`, `lib/espnLeague.ts`, `lib/sampleLeague.ts`)
+
+Visitors paste a public ESPN league link, and new ones are asked for their league instead of seeing the
+owner's (owner, 2027-01-01: "Build it"). The rules:
+
+- **The owner's league never reaches anyone else.** `loadLeague()` gives a visitor their league or the
+  made-up sample; `loadHome()` is his, so a page or public route never returns it. His box scores, logs and
+  forecasts load only when `onHome()`. `/api/live` and `/api/lineup` with no visitor's league need his device.
+- **A visitor's league is read with no login, his included** (`lib/espnFetch.ts`), so only leagues ESPN shows
+  everyone load. A refusal is shown in plain words and remembered; a 403 or 429 stops every visitor's read for
+  ten minutes. Never add a way round one.
+- `espnLeague()` turns ESPN's JSON into teams, weeks and results; `sampleLeague()` invents them;
+  `buildVisitorLeague()` puts either on the export's players and NBA schedule, and `applyFormat` scores it.
+  Live scores use the same `/api/live`, with `fmt=espn:<id>:<team>` in the URL, one ESPN read a minute.
+- A points league's stats are not in ESPN's answer, only its score, so it shows `FPTS` alone for past weeks.
+  Player lines for past weeks and the transaction log are not read: those pages and sections are hidden
+  (`hiddenPages()`, `format.leagueId`).
+- A league that won't load sends a visitor to Settings, which says why. It never falls back to other teams.
+- `npm run check:visitors` builds every scoring type from an invented ESPN answer and fails if a team, manager
+  or league name of the owner's is anywhere in the result. Run it after touching any of this.
 
 ### The MCP server (`/api/mcp`, `lib/mcp/`)
 
 A read-only MCP server for Claude (owner, 2026-12-28: "its own mcp that I can use in claude", separate
 from the Agent). Built like Puck Engine's: hand-written stateless JSON-RPC over POST, no SDK, public,
-120 tool calls an hour per hashed IP (Upstash when configured, else instance memory). The cookies the
-pages read become arguments: `league` takes the format cookie's codec (empty, a preset id, a Sleeper
-league id) and `team` a team name; with neither, the ESPN league and team id 8. `lib/mcp/context.ts`
+120 tool calls an hour per hashed IP and league (Claude on the web calls from a few shared addresses) (Upstash when configured, else instance memory). The cookies the
+pages read become arguments: `league` takes a league link, its id or the format cookie's codec, and `team`
+a team name. With no league it asks for one, except at the owner's private address (`?key=`, `mcpKey` in
+`lib/owner.ts`, shown on `/owner`), which answers about his. `lib/mcp/context.ts`
 `weekOf` is lib/usePlanPrep.ts as plain functions (live seed -> projectedSides -> preparePlan), so a
 tool and its page run the same code. The Trade Simulator's verdict lives in components/TradeView.tsx,
 so `evaluate_trade` carries a port of it: change one, change the other.
@@ -685,7 +707,7 @@ standings, and playoff/championship odds.
 **One front end.** The **Next.js app** (`app/`, `components/`, `lib/`) is the whole
 product. New features belong there unless there is a specific reason otherwise.
 
-Single owner, single league. It is a personal tool, not a product — favor clarity
+Single owner, and his league comes first. It is a personal tool that others can use, not a product — favor clarity
 and correctness over generality.
 
 ## Repo map — `engine/`

@@ -88,6 +88,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
   const roto = league.format?.kind === "roto";
   // One counted game a week: the score is the game, so there is nothing below it to list.
   const oneGame = !!league.format?.oneGame;
+  // A visitor's ESPN league and the sample have team scores for past weeks, not player lines.
+  const lines = !league.format?.leagueId;
   const signed = (x: number, d = 1) => (points ? x.toFixed(d) : `${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(d)}`);
 
   return (
@@ -122,8 +124,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
               : undefined
           }
         />
-        <Tile label="Top performer" value={ranked[0] ? signed(ranked[0].week * ranked[0].gp) : "—"} sub={ranked[0] ? `${ranked[0].name} · ${teamName(ranked[0].teamId)}` : undefined} />
-        {!oneGame && <Tile label="Best game" value={best[0] ? signed(best[0].gs) : "—"} sub={best[0] ? `${best[0].name} · ${dayLabel(best[0].date)}` : undefined} />}
+        {lines && <Tile label="Top performer" value={ranked[0] ? signed(ranked[0].week * ranked[0].gp) : "—"} sub={ranked[0] ? `${ranked[0].name} · ${teamName(ranked[0].teamId)}` : undefined} />}
+        {lines && !oneGame && <Tile label="Best game" value={best[0] ? signed(best[0].gs) : "—"} sub={best[0] ? `${best[0].name} · ${dayLabel(best[0].date)}` : undefined} />}
       </div>
 
       {!roto && <h2>Matchups</h2>}
@@ -134,8 +136,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
         ))}
       </div>}
 
-      <h2>Fantasy Team of the Week</h2>
-      <TeamOfWeek showGp={!oneGame} plus={points ? "" : "+"} seats={teamOfTheWeek(league, r.players)} teamName={teamName} me={me.id} />
+      {lines && <h2>Fantasy Team of the Week</h2>}
+      {lines && <TeamOfWeek showGp={!oneGame} plus={points ? "" : "+"} seats={teamOfTheWeek(league, r.players)} teamName={teamName} me={me.id} />}
 
       <div className="wr-grid wr-even">
         <section>
@@ -209,10 +211,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
         </section>
       </div>
 
-      <h2>Top players</h2>
-      <PlayerTable points={points} shown={oneGame ? [] : SHOWN} rows={ranked.slice(0, TOP)} teamName={teamName} me={me.id} />
+      {lines && <h2>Top players</h2>}
+      {lines && <PlayerTable points={points} shown={oneGame ? [] : SHOWN} rows={ranked.slice(0, TOP)} teamName={teamName} me={me.id} />}
 
-      {!oneGame && <div className="wr-grid">
+      {lines && !oneGame && <div className="wr-grid">
         <section>
           <h2>Rising</h2>
           <MoverList rows={rising} teamName={teamName} me={me.id} />
@@ -223,8 +225,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ w
         </section>
       </div>}
 
-      {!oneGame && <h2>Best games</h2>}
-      {oneGame ? null : best.length === 0 ? (
+      {lines && !oneGame && <h2>Best games</h2>}
+      {oneGame || !lines ? null : best.length === 0 ? (
         <p className="caption">No game-by-game lines for this week in the export yet.</p>
       ) : (
         <div className="table-scroll">

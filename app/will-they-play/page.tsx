@@ -1,4 +1,5 @@
 import WillTheyPlayView from "@/components/WillTheyPlayView";
+import { otherLeague } from "@/lib/format";
 import { loadAvailability, loadLeague, myTeam } from "@/lib/loadLeague";
 
 /**
@@ -9,9 +10,9 @@ import { loadAvailability, loadLeague, myTeam } from "@/lib/loadLeague";
 export default async function Page() {
   const [league, exported] = await Promise.all([loadLeague(), loadAvailability()]);
   const me = await myTeam(league);
-  // A Sleeper league has its own rosters, not the export's owners.
+  // Anyone else's league has its own rosters, not the export's owners.
   const owners =
-    league.format?.platform === "sleeper"
+    otherLeague(league.format)
       ? new Map((league.seasonData?.playerPool ?? []).map((p) => [p.name, p.owner === "FA" ? "" : p.owner] as const))
       : null;
   const data =

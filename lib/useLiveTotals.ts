@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 import type { StatVector } from "./probability";
 import type { BoxLine } from "./loadLeague";
 import type { PlayerRow } from "./league";
-import { formatQuery, isSleeper } from "./formatClient";
+import { formatQuery, isSleeper, onSample } from "./formatClient";
 
 export type LiveState = "snapshot" | "live" | "error" | "frozen";
 
@@ -138,8 +138,9 @@ export function useLiveTotals(
   });
 
   useEffect(() => {
-    // A Sleeper league has no ESPN feed; its pages re-render instead (LeagueRefresh).
-    if (!enabled || isSleeper()) return;
+    // A Sleeper league has no ESPN feed; its pages re-render instead (LeagueRefresh). The
+    // sample league has no feed at all.
+    if (!enabled || isSleeper() || onSample()) return;
     // Every component on the page that asks for the same matchup shares ONE poller (see
     // `subscribe`): the Current Matchup page mounts four of them, which used to mean
     // four identical ESPN round trips every 90 seconds.

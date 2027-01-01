@@ -251,7 +251,7 @@ const roundsFor = (n: number, weeks: number[]): number[][] => {
 
 /** The ESPN league under `format`. `viewer` = your team. */
 export function applyFormat(base: LeagueData, format: LeagueFormat, logs: Logs | null, viewer: number): LeagueData {
-  const cv = format.kind === "points" ? measureCv(format.weights ?? {}, logs) : 0;
+  const cv = format.kind === "points" ? (format.cv ?? measureCv(format.weights ?? {}, logs)) : 0;
   let league = withScoring(base, format, cv);
   const points = format.kind === "points";
   const sd = base.seasonData;
@@ -265,7 +265,11 @@ export function applyFormat(base: LeagueData, format: LeagueFormat, logs: Logs |
 
   const row = (p: PlayerRow): PlayerRow => ({ ...p, avg: avgOf(p.avg), value: valueOf(p.avg) });
   const ir = new Set(pool.filter((p) => p.lineupSlot === "IR").map((p) => p.name));
-  const side = (s: TeamSide): TeamSide => countSide(league, s.players.map(row), totalWithPoints(league, s.current), ir);
+  // A points league read from ESPN carries its real score, bonuses and all.
+  const f = league.stats.indexOf(FPTS);
+  const scored = (v: StatVector, real: number | undefined) => (f >= 0 && real != null ? [...v.slice(0, f), real] : v);
+  const side = (s: TeamSide): TeamSide =>
+    countSide(league, s.players.map(row), scored(totalWithPoints(league, s.current), s.points), ir);
   const matchups: Matchup[] = base.matchups.map((m) => ({ ...m, home: side(m.home), away: side(m.away) }));
   const freeAgents: FreeAgent[] = base.freeAgents.map((p) => ({ ...p, avg: avgOf(p.avg), value: valueOf(p.avg) }));
 
@@ -281,8 +285,8 @@ export function applyFormat(base: LeagueData, format: LeagueFormat, logs: Logs |
     ...p,
     games: p.games.map((g) => ({
       ...g,
-      home: totalWithPoints(league, g.home, weekBonus(p.period, g.homeId)),
-      away: totalWithPoints(league, g.away, weekBonus(p.period, g.awayId)),
+      home: scored(totalWithPoints(league, g.home, weekBonus(p.period, g.homeId)), g.homePoints),
+      away: scored(totalWithPoints(league, g.away, weekBonus(p.period, g.awayId)), g.awayPoints),
     })),
   }));
   league = { ...league, matchups, freeAgents, periodResults };
@@ -299,7 +303,6 @@ export function applyFormat(base: LeagueData, format: LeagueFormat, logs: Logs |
   const standings = standingRows(league, tables, new Map((sd.standings ?? []).map((s) => [s.teamId, s])));
 
   const inputs = sd.seasonInputs;
-  const f = league.stats.indexOf(FPTS);
   const slots = league.rosterSlots ?? [];
   const P = format.playoffTeams ?? inputs?.playoffTeams ?? 4;
   const seasonInputs = inputs && {

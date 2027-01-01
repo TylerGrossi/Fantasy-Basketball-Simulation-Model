@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { etDate } from "@/lib/dates";
+import { publicLeague } from "@/lib/espnFetch";
+import { parseChoice } from "@/lib/format";
+import { isOwner } from "@/lib/owner";
 
 /**
  * Lineup slots for a FUTURE day (Game Day, 2026-12-09).
@@ -33,15 +36,21 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "day (1-7 days ahead) and teams are required" }, { status: 400 });
   }
 
+  const choice = parseChoice(encodeURIComponent(url.searchParams.get("fmt") ?? ""));
+  const visitor = choice.type === "espn" ? choice.leagueId : null;
+  // Without a visitor's league this is the owner's, read with his login: his devices only.
+  if (!visitor && !(await isOwner())) return NextResponse.json({ error: "No league picked" }, { status: 403 });
   const leagueId = process.env.ESPN_LEAGUE_ID;
   const season = process.env.ESPN_SEASON_YEAR;
   const s2 = process.env.ESPN_S2?.trim();
   const swid = process.env.ESPN_SWID?.trim();
-  if (!leagueId || !season) {
+  if (!visitor && (!leagueId || !season)) {
     return NextResponse.json({ error: "ESPN_LEAGUE_ID / ESPN_SEASON_YEAR not configured" }, { status: 500 });
   }
   const base = `https://lm-api-reads.fantasy.espn.com/apis/v3/games/fba/seasons/${season}/segments/0/leagues/${leagueId}`;
   const get = async (query: string) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if (visitor) return (await publicLeague(visitor, query)) as any;
     const res = await fetch(`${base}?${query}`, {
       headers: {
         accept: "application/json",
@@ -74,7 +83,7 @@ export async function GET(request: Request) {
     }
     return NextResponse.json(
       { day, scoringPeriodId: period, slots, fetchedAt: new Date().toISOString() },
-      { headers: { "cache-control": "public, s-maxage=60, stale-while-revalidate=120" } }
+      { headers: { "cache-control": visitor ? "public, s-maxage=60, stale-while-revalidate=120" : "private, max-age=60" } }
     );
   } catch (err) {
     return NextResponse.json(

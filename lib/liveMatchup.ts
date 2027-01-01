@@ -1,5 +1,7 @@
 import { etDate } from "./dates";
 import { SITE_TO_FANTASY } from "./gameday";
+import { publicLeague } from "./espnFetch";
+import type { LeagueData } from "./league";
 
 /**
  * lib/liveMatchup.ts — server only (it reads the ESPN cookies from the environment).
@@ -68,8 +70,7 @@ const INJURED = new Set(["OUT", "INJURY_RESERVE", "SSPD"]);
  * project him from.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function addedRows(teamId: number | null | undefined, side: any): any[] {
-  const lg = leagueFile();
+function addedRows(lg: any, teamId: number | null | undefined, side: any): any[] {
   const today: string[] = (side?.rosterForCurrentScoringPeriod?.entries ?? []).map((e: any) =>
     String(e?.playerPoolEntry?.player?.fullName ?? "")
   );
@@ -325,20 +326,25 @@ export interface LiveMatchupResponse {
  * SERVER PAGE can call it while it renders (see LiveSeed) instead of painting the
  * export's snapshot and swapping the live numbers in a second later.
  */
-export async function liveMatchup(period: number, teamId: number): Promise<LiveMatchupResponse> {
-  const leagueId = process.env.ESPN_LEAGUE_ID;
+export async function liveMatchup(
+  period: number,
+  teamId: number,
+  /** A visitor's public ESPN league, as loaded (lib/loadLeague.ts). Absent = the owner's. */
+  visitor?: LeagueData
+): Promise<LiveMatchupResponse> {
+  const leagueId = visitor ? visitor.format?.leagueId : process.env.ESPN_LEAGUE_ID;
   const season = process.env.ESPN_SEASON_YEAR;
-  const s2 = process.env.ESPN_S2?.trim();
-  const swid = process.env.ESPN_SWID?.trim();
+  // The owner's login reads the owner's league and nothing else.
+  const s2 = visitor ? undefined : process.env.ESPN_S2?.trim();
+  const swid = visitor ? undefined : process.env.ESPN_SWID?.trim();
   if (!leagueId || !season) {
     return { status: 500, body: { error: "ESPN_LEAGUE_ID / ESPN_SEASON_YEAR not configured" } };
   }
 
-  const endpoint =
-    `https://lm-api-reads.fantasy.espn.com/apis/v3/games/fba/seasons/${season}` +
+  const query =
     // mBoxscore adds each side's `rosterForMatchupPeriod`: per-player totals for the
     // matchup, games in progress included — the live Box Score tab.
-    `/segments/0/leagues/${leagueId}?view=mMatchupScore&view=mScoreboard&view=mBoxscore` +
+    `view=mMatchupScore&view=mScoreboard&view=mBoxscore` +
     // NO scoringPeriodId: ESPN then defaults to TODAY's, which is what makes it include
     // the per-player rosters (rosterForMatchupPeriod / rosterForCurrentScoringPeriod).
     // `scoringPeriodId=0` — what this used to send — silently drops both.
@@ -348,31 +354,39 @@ export async function liveMatchup(period: number, teamId: number): Promise<LiveM
     // Started alongside the fantasy request, not after it: the two are independent.
     const gameLeftPromise = todaysGameLeft();
     const returnsPromise = injuryReturns();
-    const res = await fetch(endpoint, {
-      headers: {
-        accept: "application/json",
-        // Only the matchups near this period: mBoxscore carries every roster, so without
-        // the filter the response is the whole season's schedule with players attached.
-        // A small window, not just [period]: the app's period can run AHEAD of ESPN's
-        // matchupPeriodId (playoff rounds span two scoring periods), and the fallbacks
-        // below (currentMatchupPeriod, the team's latest) need those matchups present.
-        "x-fantasy-filter": JSON.stringify({
-          schedule: {
-            filterMatchupPeriodIds: {
-              value: [period - 3, period - 2, period - 1, period].filter((p) => p >= 1),
-            },
+    const headers = {
+      accept: "application/json",
+      // Only the matchups near this period: mBoxscore carries every roster, so without
+      // the filter the response is the whole season's schedule with players attached.
+      // A small window, not just [period]: the app's period can run AHEAD of ESPN's
+      // matchupPeriodId (playoff rounds span two scoring periods), and the fallbacks
+      // below (currentMatchupPeriod, the team's latest) need those matchups present.
+      "x-fantasy-filter": JSON.stringify({
+        schedule: {
+          filterMatchupPeriodIds: {
+            value: [period - 3, period - 2, period - 1, period].filter((p) => p >= 1),
           },
-        }),
-        // Private leagues need the auth cookies; public ones ignore them.
-        ...(s2 && swid ? { cookie: `espn_s2=${s2}; SWID=${swid}` } : {}),
-      },
-      cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!res.ok) {
-      return { status: 502, body: { error: `ESPN returned ${res.status}` } };
+        },
+      }),
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let json: any;
+    if (visitor) json = await publicLeague(leagueId, query, headers);
+    else {
+      const res = await fetch(
+        `https://lm-api-reads.fantasy.espn.com/apis/v3/games/fba/seasons/${season}/segments/0/leagues/${leagueId}?${query}`,
+        {
+          // Private leagues need the auth cookies; public ones ignore them.
+          headers: { ...headers, ...(s2 && swid ? { cookie: `espn_s2=${s2}; SWID=${swid}` } : {}) },
+          cache: "no-store",
+          signal: AbortSignal.timeout(15_000),
+        }
+      );
+      if (!res.ok) {
+        return { status: 502, body: { error: `ESPN returned ${res.status}` } };
+      }
+      json = await res.json();
     }
-    const json = await res.json();
 
     const schedule: any[] = Array.isArray(json?.schedule) ? json.schedule : [];
     const involvesTeam = (m: any) =>
@@ -405,6 +419,17 @@ export async function liveMatchup(period: number, teamId: number): Promise<LiveM
 
     const meta = statMeta();
     const returns = await returnsPromise;
+    // ESPN gives a points league's score and not the stats under it, so a visitor's totals
+    // are summed from the players' lines. lib/liveFormat.ts puts `points` on the end.
+    const points = visitor?.format?.kind === "points";
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const total = (side: any): number[] => {
+      const v = vectorFrom((side?.cumulativeScoreLive ?? side?.cumulativeScore)?.scoreByStat, meta);
+      if (!points || v.some((x) => x)) return v;
+      return boxLines(side, meta).reduce((a, l) => (l.v ? a.map((x, i) => x + l.v![i]) : a), v);
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const score = (side: any) => (points ? Number(side?.totalPointsLive ?? side?.totalPoints ?? 0) || 0 : undefined);
     return {
       status: 200,
       body: {
@@ -422,14 +447,10 @@ export async function liveMatchup(period: number, teamId: number): Promise<LiveM
            * "live" scoreboard was really end-of-yesterday. The Live field carries the banked
            * totals PLUS games in progress. Falls back to the settled one if Live is absent.
            */
-          you: vectorFrom(
-            (myside?.cumulativeScoreLive ?? myside?.cumulativeScore)?.scoreByStat,
-            meta
-          ),
-          opp: vectorFrom(
-            (theirs?.cumulativeScoreLive ?? theirs?.cumulativeScore)?.scoreByStat,
-            meta
-          ),
+          you: total(myside),
+          opp: total(theirs),
+          youPoints: score(myside),
+          oppPoints: score(theirs),
           // Per-player box lines, same shape as boxscores.json (BoxLine).
           youLines: boxLines(myside, meta),
           oppLines: boxLines(theirs, meta),
@@ -449,14 +470,10 @@ export async function liveMatchup(period: number, teamId: number): Promise<LiveM
             .map((m) => ({
               homeId: m?.home?.teamId ?? null,
               awayId: m?.away?.teamId ?? null,
-              home: vectorFrom(
-                (m?.home?.cumulativeScoreLive ?? m?.home?.cumulativeScore)?.scoreByStat,
-                meta
-              ),
-              away: vectorFrom(
-                (m?.away?.cumulativeScoreLive ?? m?.away?.cumulativeScore)?.scoreByStat,
-                meta
-              ),
+              home: total(m?.home),
+              away: total(m?.away),
+              homePoints: score(m?.home),
+              awayPoints: score(m?.away),
               homePlayedToday: playedToday(m?.home),
               awayPlayedToday: playedToday(m?.away),
               // Games played so far this matchup (ESPN's GP over the counted lines), for
@@ -470,8 +487,8 @@ export async function liveMatchup(period: number, teamId: number): Promise<LiveM
           youToday: todayLines(myside, meta, returns),
           oppToday: todayLines(theirs, meta, returns),
           // Players on today's roster the export does not have there yet (pickups).
-          youAdded: addedRows(teamId, myside),
-          oppAdded: addedRows(theirs?.teamId, theirs),
+          youAdded: addedRows(visitor ?? leagueFile(), teamId, myside),
+          oppAdded: addedRows(visitor ?? leagueFile(), theirs?.teamId, theirs),
           fetchedAt: new Date().toISOString(),
       },
     };
@@ -480,14 +497,31 @@ export async function liveMatchup(period: number, teamId: number): Promise<LiveM
   }
 }
 
+const shared = new Map<string, { at: number; value: Promise<LiveMatchupResponse> }>();
+
+/**
+ * liveMatchup for a visitor's league, one ESPN read a minute however many pages and browsers
+ * ask: the site is a guest there, and a league can have twenty people watching it.
+ */
+export function visitorMatchup(period: number, teamId: number, league: LeagueData): Promise<LiveMatchupResponse> {
+  const key = `${league.format?.leagueId}|${period}|${teamId}`;
+  const hit = shared.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.value;
+  const value = liveMatchup(period, teamId, league);
+  shared.delete(key);
+  shared.set(key, { at: Date.now(), value });
+  if (shared.size > 60) shared.delete(shared.keys().next().value!);
+  return value;
+}
+
 /**
  * The live payload for a server page's FIRST PAINT, or null to paint the snapshot as
  * before. Capped at `ms`: a page waits on this before it can render anything, and a slow
  * ESPN must cost a stale first paint (the poller still catches up), never a hung page.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export async function liveSeed(period: number, teamId: number, ms = 4000): Promise<any | null> {
+export async function liveSeed(period: number, teamId: number, visitor?: LeagueData, ms = 4000): Promise<any | null> {
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), ms));
-  const live = liveMatchup(period, teamId).then((r) => (r.status === 200 ? r.body : null));
+  const live = (visitor ? visitorMatchup(period, teamId, visitor) : liveMatchup(period, teamId)).then((r) => (r.status === 200 ? r.body : null));
   return Promise.race([live, timeout]).catch(() => null);
 }

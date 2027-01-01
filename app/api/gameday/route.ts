@@ -87,7 +87,7 @@ export async function GET(request: Request) {
   // formula (all fifteen categories) with one night's measured spreads, so 3 steals
   // cannot outweigh a 30-point game. Without the spread file, the card's season scale.
   const choice = parseChoice(encodeURIComponent(url.searchParams.get("fmt") ?? ""));
-  const league = choice.type === "home" ? await loadHome() : await loadFormat(choice);
+  const league = choice.type === "home" ? await loadHome() : await loadFormat(choice, { owner: false });
   const spread = await loadGameSpread();
   const value = makeGameValuer(league.seasonData.playerPool ?? [], spread?.spread ?? {}, league.format);
 

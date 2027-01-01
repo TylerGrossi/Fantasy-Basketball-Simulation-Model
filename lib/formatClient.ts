@@ -1,6 +1,7 @@
 "use client";
 
 import { FORMAT_COOKIE } from "./format";
+import { ownerHint } from "./ownerCookie";
 
 /** The picked format's cookie value in this browser, or "" on the site's own league. */
 export function formatCookie(): string {
@@ -22,7 +23,21 @@ export function formatQuery(): string {
   return v ? `&fmt=${encodeURIComponent(v)}` : "";
 }
 
-/** The picked Sleeper league's id, or "": it has its own roster, so its own saved settings. */
-export const sleeperLeagueId = () => /^sleeper:(\d+)/.exec(formatCookie())?.[1] ?? "";
+/** A visitor's league, Sleeper or ESPN, by id, or "": its own roster, so its own saved settings. */
+export const pickedLeagueId = () => /^(?:sleeper|espn):(\d+)/.exec(formatCookie())?.[1] ?? "";
 
 export const isSleeper = () => formatCookie().startsWith("sleeper:");
+
+/** No league of their own yet: what shows is the made-up sample (lib/loadLeague.ts). */
+export const onSample = () => !ownerHint() && !pickedLeagueId();
+
+/**
+ * Keep a pick, for every page to render by, and mark the page for the sample bar. "" is no
+ * league picked. The layout's script sets the same mark before first paint.
+ */
+export function saveFormat(value: string) {
+  document.cookie = `${FORMAT_COOKIE}=${encodeURIComponent(value)}; path=/; max-age=${value ? 31_536_000 : 0}; samesite=lax`;
+  markSample();
+}
+
+export const markSample = () => document.documentElement.toggleAttribute("data-sample", onSample());

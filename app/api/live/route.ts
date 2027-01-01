@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { liveMatchup } from "@/lib/liveMatchup";
+import { liveMatchup, visitorMatchup } from "@/lib/liveMatchup";
 import { formatLiveBody } from "@/lib/liveFormat";
 import { loadFormat } from "@/lib/loadLeague";
 import { parseChoice } from "@/lib/format";
+import { isOwner } from "@/lib/owner";
 
 /**
  * The LIVE half of the two-tier data split: current banked category totals for one
@@ -27,26 +28,26 @@ export async function GET(request: Request) {
     );
   }
 
-  const live = await liveMatchup(period, teamId);
-  const { status } = live;
-  // A picked scoring format (Settings) rides in the URL, because this response is cached by it.
+  // Whose league rides in the URL, because this response is cached by it.
   const choice = parseChoice(encodeURIComponent(url.searchParams.get("fmt") ?? ""));
-  const body =
-    status === 200 && (choice.type === "preset" || choice.type === "manual")
-      ? formatLiveBody(await loadFormat(choice), live.body)
-      : live.body;
+  const visitor = choice.type === "espn" ? await loadFormat(choice, { owner: false }) : null;
+  if (visitor?.formatError) return NextResponse.json({ error: visitor.formatError }, { status: 502 });
+  // Every other ESPN feed is the owner's league, read with his login: his devices only.
+  if (!visitor && !(await isOwner())) return NextResponse.json({ error: "No league picked" }, { status: 403 });
+
+  const live = visitor ? await visitorMatchup(period, teamId, visitor) : await liveMatchup(period, teamId);
+  const { status } = live;
+  const scored = visitor ?? (choice.type === "preset" || choice.type === "manual" ? await loadFormat(choice, { owner: true }) : null);
+  const body = status === 200 && scored ? formatLiveBody(scored, live.body) : live.body;
   return NextResponse.json(body, {
     status,
-    // Small shared cache window: repeated loads within a minute reuse the response,
-    // but the numbers still track games finishing through the evening. Game Day's
-    // `fast` requests get 15s (owner, 2026-10-21). Errors are never cached.
+    // Small cache window: repeated loads within a minute reuse the response, but the numbers
+    // still track games finishing through the evening. Game Day's `fast` requests get 15s
+    // (owner, 2026-10-21). A visitor's league is shared by everyone watching it; the owner's
+    // stays out of any shared cache. Errors are never cached.
     headers:
       status === 200
-        ? {
-            "cache-control": fast
-              ? "public, s-maxage=15, stale-while-revalidate=30"
-              : "public, s-maxage=60, stale-while-revalidate=120",
-          }
+        ? { "cache-control": visitor ? "public, s-maxage=60, stale-while-revalidate=120" : `private, max-age=${fast ? 15 : 60}` }
         : undefined,
   });
 }

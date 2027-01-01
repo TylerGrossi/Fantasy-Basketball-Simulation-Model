@@ -1,6 +1,7 @@
 import { hiddenPages, type LeagueFormat } from "@/lib/format";
 import Link from "next/link";
-import { loadLeague, myTeam } from "@/lib/loadLeague";
+import LeaguePrompt from "@/components/LeaguePrompt";
+import { formatChoice, loadLeague, myTeam } from "@/lib/loadLeague";
 import { nameHasSeason } from "@/lib/league";
 import { isOwner } from "@/lib/owner";
 import { OWNER_PAGES } from "@/lib/ownerCookie";
@@ -227,7 +228,10 @@ export default async function Page() {
   // In season, Game Day leads the phone grid in League Home's slot (owner, 2026-10-21);
   // League Home is one tap away in the Season index. Offseason there are no games, so
   // the slot goes back to League Home.
-  const hidden = new Set([...hiddenPages(league.format), ...((await isOwner()) ? [] : OWNER_PAGES)]);
+  const owner = await isOwner();
+  const hidden = new Set([...hiddenPages(league.format), ...(owner ? [] : OWNER_PAGES)]);
+  // No league yet: ask for it.
+  const ask = !owner && (await formatChoice()).type === "home";
   const say = (text: string) => inFormat(text, league.format);
   const tiles = (league.seasonOver
     ? TILES
@@ -243,12 +247,15 @@ export default async function Page() {
       {/* ---------------- desktop: the project page ---------------- */}
       <div className="home-desktop">
         <header className="lp-hero">
-          <div className="lp-eyebrow">
-            {leagueName}
-            {status && <> &middot; {status}</>}
-            {!nameHasSeason(leagueName, league.season) && <> &middot; {yr}</>}
-          </div>
+          {!ask && (
+            <div className="lp-eyebrow">
+              {leagueName}
+              {status && <> &middot; {status}</>}
+              {!nameHasSeason(leagueName, league.season) && <> &middot; {yr}</>}
+            </div>
+          )}
           <h1 className="lp-title">Fantasy Basketball Simulator</h1>
+          {ask && <LeaguePrompt />}
         </header>
 
         {/*
@@ -311,14 +318,20 @@ export default async function Page() {
       {/* ---------------- mobile: the launcher ---------------- */}
       <div className="home-mobile">
         <div className="home-hero">
-          <div className="home-eyebrow">
-            {leagueName}
-            {status && <> &middot; {status}</>}
-          </div>
+          {!ask && (
+            <div className="home-eyebrow">
+              {leagueName}
+              {status && <> &middot; {status}</>}
+            </div>
+          )}
           <h1 className="home-title">Fantasy Basketball Simulator</h1>
-          <p className="home-sub">
-            <strong>{me.name}</strong>
-          </p>
+          {ask ? (
+            <LeaguePrompt />
+          ) : (
+            <p className="home-sub">
+              <strong>{me.name}</strong>
+            </p>
+          )}
         </div>
         <div className="home-tiles">
           {tiles.map(({ href, label, Icon }) => (

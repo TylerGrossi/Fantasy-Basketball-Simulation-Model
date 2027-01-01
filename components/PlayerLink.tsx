@@ -13,6 +13,9 @@ import Link from "next/link";
  * only reveals itself on hover; a caller that wants the name to look clickable at rest
  * (the cheat sheet, where it is the primary action) passes its own class.
  *
+ * Not preloaded: a table of fifty names would be fifty requests on every view, and the free
+ * plan counts them (2027-01-01). The menus still are.
+ *
  * A server component — it holds no state — so it can be used from both server and
  * client components.
  */
@@ -30,6 +33,7 @@ export default function PlayerLink({
   return (
     <Link
       href={`/player?name=${encodeURIComponent(name)}`}
+      prefetch={false}
       className={`plink ${className}`.trim()}
       title={`${name} — player card`}
     >

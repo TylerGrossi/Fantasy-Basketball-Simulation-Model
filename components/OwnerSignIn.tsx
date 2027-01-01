@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { markSample } from "@/lib/formatClient";
 
 export default function OwnerSignIn({ signedIn, configured }: { signedIn: boolean; configured: boolean }) {
   const router = useRouter();
@@ -19,6 +20,7 @@ export default function OwnerSignIn({ signedIn, configured }: { signedIn: boolea
       });
       if (!res.ok) setNote(((await res.json()) as { error?: string }).error ?? "That didn't work.");
       else if (method === "POST") router.push("/history");
+      markSample();
       setKey("");
       router.refresh();
     } catch {
