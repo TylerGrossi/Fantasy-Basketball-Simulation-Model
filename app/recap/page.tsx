@@ -1,6 +1,6 @@
 import { HighsAndLows, PointsMatchups } from "@/components/PointsRecap";
 import WeekSelect from "@/components/WeekSelect";
-import { headshotUrl } from "@/lib/playerPool";
+import { playerTile } from "@/lib/playerPool";
 import PlayerLink from "@/components/PlayerLink";
 import { categoryValue, formatValue, scoreText, winPctText, type LeagueData } from "@/lib/league";
 import {
@@ -307,7 +307,7 @@ function TeamOfWeek({ seats, teamName, me, plus, showGp }: { plus: string; showG
       </div>
       <div className="sr-shots">
         {seats.map((s, i) => {
-          const url = headshotUrl(s.playerId);
+          const url = playerTile(s.player?.name);
           return (
             <div className="sr-shot-col" key={i}>
               <span

@@ -1,5 +1,5 @@
 import type { StarterRank } from "@/lib/playerPool";
-import { headshotUrl } from "@/lib/playerPool";
+import { playerTile } from "@/lib/playerPool";
 
 /**
  * ESPN's "Starter Rankings" widget: one bar per starting slot, its height (and the rank
@@ -32,7 +32,7 @@ export default function StarterRankingsView({
 
       <div className="sr-shots">
         {ranks.map((r) => {
-          const url = headshotUrl(r.player?.playerId);
+          const url = playerTile(r.player?.name);
           return (
             <div className="sr-shot-col" key={r.slot}>
               <span

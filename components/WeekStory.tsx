@@ -1,6 +1,6 @@
 import { formatValue } from "@/lib/league";
 import { dayLabel } from "@/lib/dates";
-import { headshotUrl } from "@/lib/playerPool";
+import { playerTile } from "@/lib/playerPool";
 import RaceGrid from "./RaceGrid";
 import type {
   DayScore,
@@ -324,7 +324,7 @@ export function lineSummary(l: StatLine): string {
 }
 
 function GameCard({ g, rank }: { g: StandoutGame; rank: number }) {
-  const shot = headshotUrl(g.playerId);
+  const shot = playerTile(g.name);
   return (
     <div className="wst-game">
       <span className="wst-game-rank mono">{rank}</span>

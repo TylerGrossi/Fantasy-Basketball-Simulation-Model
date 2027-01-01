@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import type { LeagueData, PoolPlayer, Team } from "@/lib/league";
 import {
   bestLineup,
-  headshotUrl,
+  playerTile,
   playerStatus,
   VALUE_BASES,
   VALUE_COL,
@@ -288,7 +288,7 @@ function RosterCard({
                 <td>
                   {player ? (
                     <span className="lr-player">
-                      <Shot id={player.playerId} />
+                      <Shot name={player.name} />
                       <span className="lr-player-t">
                         <span className="lr-player-n">
                           <PlayerLink name={player.name} className="lr-link" />
@@ -320,8 +320,8 @@ function RosterCard({
   );
 }
 
-function Shot({ id }: { id: number | null }) {
-  const url = headshotUrl(id);
+function Shot({ name }: { name: string }) {
+  const url = playerTile(name);
   return url ? (
     <span className="lr-shot" style={{ backgroundImage: `url('${url}')` }} />
   ) : (
